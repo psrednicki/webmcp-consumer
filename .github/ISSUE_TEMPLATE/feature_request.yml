@@ -13,6 +13,6 @@ body:
     id: proposal
     attributes:
       label: Proposal
-      description: The library stays small: it never registers tools, has no UI or framework, and its core uses no chrome.* APIs.
+      description: "The library stays small: it never registers tools, has no UI or framework, and its core uses no chrome.* APIs."
     validations:
       required: true
