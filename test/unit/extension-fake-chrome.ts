@@ -20,6 +20,8 @@ export type FakeChromeOptions = {
   granted?: string[];
   /** The value the probe returns in the tab, or an error `executeScript` rejects with. */
   probe?: unknown;
+  /** What the MAIN-world probe returns (does the page have WebMCP), or an error it rejects with. Default `false`. */
+  page?: boolean | Error;
   /** `false` removes `chrome.scripting` (no `scripting` permission). */
   scripting?: boolean;
 };
@@ -35,7 +37,7 @@ export const HEALTHY_MANIFEST: FakeManifest = {
 /** The marker a loaded library exposes to the probe. */
 export const LOADED = { loaded: true, v: 1, support: { supported: true } };
 
-type Injection = { target: unknown; func: (...args: unknown[]) => unknown; args?: unknown[] };
+type Injection = { target: unknown; world?: string; func: (...args: unknown[]) => unknown; args?: unknown[] };
 
 /** The spies of the fake. */
 export type FakeChrome = {
@@ -75,7 +77,11 @@ export function installFakeChrome(options: FakeChromeOptions = {}): FakeChrome {
       options.scripting === false
         ? undefined
         : {
-            executeScript: vi.fn(async (_injection: Injection) => {
+            executeScript: vi.fn(async (injection: Injection) => {
+              if (injection.world === 'MAIN') {
+                if (options.page instanceof Error) throw options.page;
+                return [{ frameId: 0, documentId: 'doc', result: options.page ?? false }];
+              }
               if (options.probe instanceof Error) throw options.probe;
               return [{ frameId: 0, documentId: 'doc', result: 'probe' in options ? options.probe : LOADED }];
             }),

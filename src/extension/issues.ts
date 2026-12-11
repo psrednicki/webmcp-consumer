@@ -17,6 +17,7 @@ export type ExtensionIssueCode = Extract<
   | 'min-chrome-version'
   | 'host-permission-not-granted'
   | 'library-not-loaded'
+  | 'content-script-too-early'
   | 'extension-reloaded'
   | 'tab-closed'
 >;
@@ -72,6 +73,14 @@ export const EXTENSION_ISSUES: Readonly<Record<ExtensionIssueCode, IssueSpec>> =
     hint:
       'The content script is not running in this tab, or it has not called `createWebMCP()`. Tabs opened before ' +
       'installation need a reload or manual injection.',
+  },
+  'content-script-too-early': {
+    severity: 'error',
+    message: 'The page has WebMCP, but a content script that ran too early hid it from the extension.',
+    hint:
+      "A content script of this extension ran before Chrome read the page's origin-trial token. If any of them touches " +
+      '`document` that early, WebMCP stays hidden from the whole extension until the page reloads. Use ' +
+      '`"run_at": "document_idle"` (or `document_end`) for every content script on this page, then reload the tab.',
   },
   'extension-reloaded': {
     severity: 'error',

@@ -30,6 +30,12 @@ Legend: ✅ confirmed in docs · 🧪 to verify with a spike · ⚠️ pitfall
 - ✅ On error or duplicate id nothing is registered (atomic).
 - 🧪 Works with `optional_host_permissions` granted at runtime — logically yes, not stated in the docs.
 
+## Content script timing and origin trials
+- ⚠️ On a page with an origin-trial token in `<meta>`, a content script that touches `document` at `document_start`
+  (even `document.readyState`) leaves the ISOLATED world without `document.modelContext` until the page reloads, also for
+  scripts that run later. Scripts that only use `window` or `chrome.*` that early do no harm. The MAIN world is not
+  affected, and neither is Chrome with the WebMCP flag. Use `document_end` or `document_idle` (S1, 2026-12-12).
+
 ## `activeTab`
 - ✅ Granted by: action click, context menu item, keyboard shortcut, omnibox.
 - 🧪 **Opening the side panel via `openPanelOnActionClick` — the docs do not say whether it grants activeTab.**

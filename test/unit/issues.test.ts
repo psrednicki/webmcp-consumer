@@ -47,6 +47,8 @@ const ALL_CODES: Record<IssueCode, 'core' | 'rpc' | 'extension'> = {
   'min-chrome-version': 'extension',
   'host-permission-not-granted': 'extension',
   'library-not-loaded': 'extension',
+  'content-script-too-early': 'extension',
+  'result-not-sent': 'rpc',
   'extension-reloaded': 'extension',
   'tab-closed': 'extension',
 };
@@ -59,7 +61,7 @@ const EXPECTED_HINTS: Record<CoreIssueCode, string> = {
     'Found `navigator.modelContext`: an old Chrome API or a page polyfill (e.g. MCP-B in the main world). This library uses only the native `document.modelContext` (Chrome ≥ 157).',
   'browser-unsupported': 'Chrome ≥ 157 is required.',
   'api-disabled':
-    'Enable `chrome://flags/#enable-webmcp-testing` (command line: `--enable-features=WebMCP`), or the page needs an origin-trial token.',
+    'Enable `chrome://flags/#enable-webmcp-testing` (command line: `--enable-features=WebMCP`), or the page needs an origin-trial token. With a token, run content scripts at `document_end` or later.',
   'permissions-policy': 'The page or frame blocks WebMCP (`Permissions-Policy: tools`). Iframes need `allow="tools"`.',
   'invalid-option': 'Check the `createWebMCP()` options: `fromOrigins` must list https (or localhost) origins.',
   'no-tools': 'The page exposes no tools, or is still registering them.',
@@ -87,6 +89,8 @@ const EXPECTED_RPC_HINTS: Record<RpcIssueCode, string> = {
     'The channel is not responding. Check whether the port was closed (navigation, service worker suspended).',
   'channel-closed':
     'The other side went away (navigation, tab closed, extension reloaded). The tool may have run; refresh the list before retrying.',
+  'result-not-sent':
+    'The result is probably too large: Chrome limits an extension message to 64 MiB. The tool has run, so check before retrying. Ask it for less data, or use the result in the content script.',
   'protocol-mismatch': 'Different library versions in the content script and the panel. Rebuild the extension.',
 };
 
@@ -105,6 +109,8 @@ const EXPECTED_EXTENSION_HINTS: Record<ExtensionIssueCode, string> = {
     'The permission is optional and the user has not granted it. Call `chrome.permissions.request` in response to a user gesture.',
   'library-not-loaded':
     'The content script is not running in this tab, or it has not called `createWebMCP()`. Tabs opened before installation need a reload or manual injection.',
+  'content-script-too-early':
+    'A content script of this extension ran before Chrome read the page\'s origin-trial token. If any of them touches `document` that early, WebMCP stays hidden from the whole extension until the page reloads. Use `"run_at": "document_idle"` (or `document_end`) for every content script on this page, then reload the tab.',
   'extension-reloaded': 'The extension was reloaded. Refresh the tab.',
   'tab-closed': 'The tab was closed (or the id is wrong). Stop using this tab id.',
 };

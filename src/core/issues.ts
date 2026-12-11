@@ -73,7 +73,7 @@ export const CORE_ISSUES: Readonly<Record<CoreIssueCode, IssueSpec>> = {
     message: 'WebMCP is not enabled in this browser or on this page.',
     hint:
       'Enable `chrome://flags/#enable-webmcp-testing` (command line: `--enable-features=WebMCP`), ' +
-      'or the page needs an origin-trial token.',
+      'or the page needs an origin-trial token. With a token, run content scripts at `document_end` or later.',
   },
   'permissions-policy': {
     severity: 'error',
