@@ -15,6 +15,7 @@
   .muted { color: GrayText; }
   .badge { font-size: 11px; border: 1px solid #8886; border-radius: 4px; padding: 0 4px; margin-left: 4px; }
   textarea { box-sizing: border-box; width: 100%; font: 12px ui-monospace, monospace; margin: 6px 0 4px; }
+  #diagnosis { margin-top: 8px; }
   pre { white-space: pre-wrap; word-break: break-word; font: 12px ui-monospace, monospace; margin: 6px 0 0; }
 </style>
 <h1>WebMCP tools</h1>
@@ -22,12 +23,12 @@
 <p id="status" role="status">Connecting…</p>
 <ul id="issues" aria-label="Issues"></ul>
 
-<h2>Tools</h2>
-<ul id="tools" aria-label="Tools"></ul>
-
 <h2>Diagnostics</h2>
 <button id="diagnose" type="button">Diagnose this tab</button>
 <ul id="diagnosis" aria-label="Diagnosis"></ul>
+
+<h2>Tools</h2>
+<ul id="tools" aria-label="Tools"></ul>
 
 <script type="module" src="sidepanel.js"></script>
 </html>
