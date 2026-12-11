@@ -31,6 +31,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Build (e2e injects dist/webmcp-consumer.iife.js)
+        run: pnpm build
       - name: Install Chrome for Testing ${{ matrix.channel }}
         run: pnpm e2e:install "$CHANNEL"
         env:
