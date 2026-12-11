@@ -1,0 +1,51 @@
+name: Bug report
+description: Something in webmcp-consumer does not work as documented.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: webmcp-consumer version
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: chrome
+    attributes:
+      label: Chrome version and channel
+      description: From chrome://version. Say whether WebMCP is enabled by the flag or by an origin-trial token.
+      placeholder: 159.0.0000.0 stable, flag enabled
+    validations:
+      required: true
+  - type: dropdown
+    id: context
+    attributes:
+      label: Where the library runs
+      options:
+        - Extension content script (ISOLATED world)
+        - Extension, MAIN world
+        - Page script
+        - Playwright / automation
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: code
+    attributes:
+      label: WebMCPIssue code
+      description: The `code` of the issue you got, if any.
+      placeholder: not-found
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: A page that registers the tool and the code that calls the library.
+      render: ts
+    validations:
+      required: true

@@ -1,0 +1,78 @@
+# Contributing
+
+Thanks for helping. This is a small library that consumes WebMCP tools exposed by a page; it never registers tools,
+has no UI and no framework, and its core uses no `chrome.*` APIs. Please read `docs/04-architecture.md` and
+`docs/06-errors-and-diagnostics.md` before larger changes, and open an issue first for anything that changes the
+public API.
+
+## Setup
+
+- Node `^22.18`, `^24.11` or `>= 26` (`.node-version` says 24).
+- pnpm, the version in `packageManager` in `package.json`. Install pnpm directly (`npm install -g pnpm`); do not rely on Corepack.
+
+```sh
+pnpm install
+```
+
+`pnpm install` also installs the git hooks (lefthook): Biome on staged files before a commit, commitlint on the
+commit message.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `pnpm build` | builds ESM, `.d.ts` and the IIFE into `dist/` (tsdown) |
+| `pnpm test` | unit tests (vitest) |
+| `pnpm test:types` | type tests (`*.test-d.ts`) |
+| `pnpm typecheck` | `tsc` for the core and for `src/extension` |
+| `pnpm test:e2e` | Playwright on Chrome for Testing with WebMCP enabled |
+| `pnpm lint` / `pnpm format` | Biome check / fix |
+| `pnpm check:pkg` | `attw` (ESM only) and `publint` on the packed package |
+
+## Commit messages
+
+We use [Conventional Commits](https://www.conventionalcommits.org/), enforced by commitlint.
+
+- Format: `type(scope): subject`
+- Types: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`.
+- Scopes (optional): `core`, `rpc`, `utils`, `validate`, `extension`, `e2e`, `examples`, `deps`, `repo`.
+- Subject: imperative mood, lowercase, no trailing period, at most 50 characters (hard limit 72).
+- Say *what* changes, not how: `feat(core): detect missing webmcp api`, not `update files`.
+- Add a body only when the *why* is not obvious; wrap it at 72 characters, after a blank line.
+- One logical change per commit. No "WIP", "fix stuff" or "misc".
+- Breaking change: `feat(core)!: ...` plus a `BREAKING CHANGE:` footer.
+
+Examples:
+
+```
+feat(core): add tool change diffing
+fix(rpc): reject calls after channel close
+test(e2e): cover navigation during execute
+docs: document api-disabled hint
+ci: pin actions to commit shas
+```
+
+## Changesets
+
+Every change that affects the published package needs a changeset:
+
+```sh
+pnpm changeset
+```
+
+While the package is on `0.x`, breaking changes are minor bumps. Releases are cut by the release workflow only
+(npm trusted publishing with provenance); nobody publishes from a local machine.
+
+## Adding an issue code
+
+Every problem the library reports is a `WebMCPIssue` with a code from the single `IssueCode` union. A new code needs:
+
+1. the code in the `IssueCode` union;
+2. an entry in the hint table of the subpath that raises it (core, `/rpc` or `/extension`), with a hint that says
+   exactly what to fix;
+3. a row in `docs/06-errors-and-diagnostics.md`;
+4. a unit test asserting its hint.
+
+## Pull requests
+
+Work on a branch and open a PR into `main`. CI must be green. Fill in the PR template checklist.
