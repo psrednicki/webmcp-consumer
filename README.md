@@ -167,7 +167,30 @@ const outcome = await remote.execute('search', { query: 'shoes' }).result;
 ```
 
 The remote instance has the same API as `createWebMCP()` except `getNativeTool()`. If nothing answers, it reports
-`no-receiver`; if the port closes during a call, `channel-closed`.
+`no-receiver`; if the port closes, `channel-closed`, and `tools` keeps the last list it got.
+
+A remote does not reconnect by itself. When the page reloads or navigates, or goes into the back/forward cache, Chrome
+closes the port. Let the content script announce itself, and create a new port and remote each time it does:
+
+```js
+// content script
+const announce = () => chrome.runtime.sendMessage({ type: 'webmcp-ready' }).catch(() => {});
+announce();
+// A page restored by back or forward does not run the content script again.
+addEventListener('pageshow', (event) => {
+  if (event.persisted) announce();
+});
+```
+
+```js
+// side panel
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (msg.type === 'webmcp-ready' && sender.tab?.id === tabId && sender.frameId === 0) connect(tabId);
+});
+```
+
+Here `connect(tabId)` is your function with the side-panel code above. The [example](examples/minimal-extension) does
+all of this.
 
 ### Diagnostics (`/extension`)
 
@@ -213,7 +236,7 @@ Every issue is `{ code, severity, message, hint, docs?, cause? }`. The full cata
 | `not-found` | execute | The tool is gone or its definition changed. Refresh the list. |
 | `ambiguous-name` | execute | Several frames have a tool with this name. Run it by `id`. |
 | `invalid-input` | execute | The input is not a plain JSON object or array. |
-| `tool-failed` | execute | The page's tool threw. |
+| `tool-failed` | execute | The page's tool threw. Chrome logs its error in the page's console. |
 | `timeout` | execute | No answer within `timeoutMs`. The tool may still have run. |
 | `cancelled` | execute | `cancel()` or your `signal`. |
 | `invalid-state` | execute | The document is not active (e.g. in the back/forward cache). Retriable. |

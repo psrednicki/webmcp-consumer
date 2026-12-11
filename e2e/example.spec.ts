@@ -102,3 +102,74 @@ test('a page outside the host permissions: no receiver, and the diagnosis says w
   ]);
   await expect(panel.locator('#diagnosis li').first()).toContainText('"host_permissions"');
 });
+
+test('a page restored from the back/forward cache reconnects the panel', async ({ launchWithExtension }) => {
+  const { context, serviceWorker, extensionId } = await launchWithExtension({
+    path: await prepareExampleExtension(),
+    bfcache: true,
+  });
+  const demo = await context.newPage();
+  const url = `${ORIGIN}/example/`;
+  await demo.goto(url);
+  await expect(demo.locator('#status')).toHaveText(/^Registered 3 WebMCP tools/);
+  const tab = await tabId(serviceWorker, url);
+  const panel = await context.newPage();
+  await openPanel(panel, extensionId, tab);
+  const tools = panel.locator('li.tool');
+  await expect(tools).toHaveCount(3);
+  const add = tools.filter({ hasText: 'Add a to-do' });
+  await add.getByLabel('Input for add_todo').fill('{ "text": "Kept" }');
+  await add.getByRole('button', { name: 'Run' }).click();
+  await expect(add.locator('pre')).toContainText('"count": 2');
+
+  // Away to a page without the content script: the old page's tools must not stay in the panel.
+  await demo.goto(`${OTHER_ORIGIN}/landing.html`);
+  await expect(panel.locator('#status')).toHaveText(/^WebMCP is not usable here \(channel-closed\)/);
+  await expect(tools).toHaveCount(0);
+
+  // Back: the page returns as it was, its content script does not run again and the old Port is closed.
+  await serviceWorker.evaluate((tab) => chrome.tabs.goBack(tab), tab);
+  await expect(panel.locator('#url')).toHaveText(url);
+  await expect(panel.locator('#status')).toHaveText('3 tools on this page.');
+  const list = tools.filter({ hasText: 'List to-dos' });
+  await list.getByRole('button', { name: 'Run' }).click();
+  // "Kept" is still there: the page came from the cache, it was not loaded again.
+  await expect(list.locator('pre')).toContainText('Kept');
+});
+
+test('a change of the tool list keeps the results and inputs of the other tools', async ({ launchWithExtension }) => {
+  const { context, serviceWorker, extensionId } = await launchWithExtension({ path: await prepareExampleExtension() });
+  const demo = await context.newPage();
+  const url = `${ORIGIN}/example/`;
+  await demo.goto(url);
+  await expect(demo.locator('#status')).toHaveText(/^Registered 3 WebMCP tools/);
+  const panel = await context.newPage();
+  await openPanel(panel, extensionId, await tabId(serviceWorker, url));
+  const tools = panel.locator('li.tool');
+  await expect(tools).toHaveCount(3);
+
+  const list = tools.filter({ hasText: 'List to-dos' });
+  await list.getByRole('button', { name: 'Run' }).click();
+  await expect(list.locator('pre')).toContainText('Try the side panel');
+  const input = panel.getByLabel('Input for add_todo');
+  await input.fill('{ "text": "half-typed');
+
+  // The page adds a tool that sorts first, then removes it, as a single-page app does.
+  await demo.evaluate(async () => {
+    const controller = new AbortController();
+    Object.assign(globalThis, { removeExtra: () => controller.abort() });
+    await document.modelContext!.registerTool(
+      { name: 'a_extra', description: 'Extra tool', execute: () => 'extra' },
+      { signal: controller.signal },
+    );
+  });
+  await expect(tools.locator('strong')).toHaveText(['a_extra', 'Add a to-do', 'Clear all to-dos', 'List to-dos']);
+  await expect(list.locator('pre')).toContainText('Try the side panel');
+  await expect(input).toHaveValue('{ "text": "half-typed');
+  await expect(input).toBeFocused();
+
+  await demo.evaluate(() => (globalThis as unknown as { removeExtra(): void }).removeExtra());
+  await expect(tools).toHaveCount(3);
+  await expect(list.locator('pre')).toContainText('Try the side panel');
+  await expect(input).toBeFocused();
+});

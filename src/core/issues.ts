@@ -124,7 +124,9 @@ export const CORE_ISSUES: Readonly<Record<CoreIssueCode, IssueSpec>> = {
   'tool-failed': {
     severity: 'error',
     message: 'The tool failed.',
-    hint: "The page's tool threw or returned a non-serializable result.",
+    hint:
+      "The page's tool threw or returned a non-serializable result. Check the input against the tool's " +
+      "`inputSchema`. Chrome logs the tool's own error in the page's console.",
     retriable: false,
   },
   timeout: {

@@ -26,4 +26,11 @@ chrome.runtime.onConnect.addListener((port) => {
 
 // Tell an open side panel that this page is ready, so it reconnects after a reload or navigation.
 // Nobody listens when the panel is closed: ignore that error.
-chrome.runtime.sendMessage({ type: 'webmcp-content-ready' }).catch(() => {});
+const announce = () => chrome.runtime.sendMessage({ type: 'webmcp-content-ready' }).catch(() => {});
+announce();
+
+// Back or forward can restore the page from the back/forward cache. Chrome closed its Ports when the page went in,
+// and this script does not run again: announce the page once more.
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) announce();
+});

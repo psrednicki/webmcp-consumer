@@ -46,7 +46,8 @@ You need Node.js 22.18+ or 24.11+, [pnpm](https://pnpm.io/installation) and Chro
 - Run `add_todo` with `{ "text": "Buy milk" }`: the item appears on the page and the result in the panel.
 - Run `add_todo` with `{}`: the page's tool throws, the panel shows `tool-failed` with a hint.
 - Run `clear_todos`: it has `consequentialHint`, so the panel asks first.
-- Reload the page: the new content script tells the panel, which reconnects.
+- Reload the page: the new content script tells the panel, which reconnects. The same happens when you leave the page
+  and come back with the back button.
 - Open a page the extension does not cover, for example <https://example.com>. The panel reports `no-receiver`;
   **Diagnose this tab** explains why (`missing-host-permission`, `content-script-not-matching`) and shows the
   manifest entry to add.
