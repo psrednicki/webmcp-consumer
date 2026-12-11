@@ -86,7 +86,73 @@ flag and on a page with an OT token (P24).
 
 ### Spike results
 
-_(fill in during step 2 of [08-implementation-plan.md](08-implementation-plan.md): number, date, Chrome version, result, impact on decisions)_
+Run on 2026-12-11 with Playwright 1.65 (headless) on Chrome for Testing **157.0.8103.78** (pinned), **159.0.8154.59**
+(stable) and **160.0.8195.19** (beta), Windows 11. Tests: `e2e/spikes/sNN-*.spec.ts`; `pnpm e2e:install && pnpm test:e2e`
+writes the raw observations to `.cache/spike-results/<project>/`. "All" means the same result on all three versions.
+
+| # | Result | Impact |
+|---|---|---|
+| S0 | ✅ `--enable-features=WebMCP` exposes `document.modelContext` on all, headless and headed. `--enable-experimental-web-platform-features` also enables it; `--enable-features=WebMCPTesting` does not. Without a switch there is no API. | Playwright projects launch with `--enable-features=WebMCP`. The `api-disabled` hint can name both switches. |
+| S1 | Flag half ✅: with the flag, a content script (ISOLATED world) sees `document.modelContext`, lists the page's tools and executes them (all). Without flag and token the API is absent in both worlds. **Token half pending**: needs the owner's token (P24), see below. | No contingency yet; P27 still applies if the token half fails. |
+| S2 | ✅ Same-origin: `getTools()` in the top frame lists the iframe's tools, and `executeTool` from the top frame runs them in the iframe (all). The iframe also sees the top frame's tools. A name present in both frames is listed twice and each copy runs in its own frame. Cross-origin: the tools appear only with all three opt-ins (`allow="tools"`, `exposedTo`, `fromOrigins`); missing `allow` or `exposedTo` hides them silently; with all three, the top frame executes them. | P13 confirmed: default `scope: 'all'`, inject into the top frame only. No P27 contingency. |
+| S3 | ⚠️ Caller in another document (top frame), tool in a same-origin iframe: **cross-document navigation or reload while `execute` is pending → rejects with `AbortError` "Tool execution aborted."** (159, 160) / **`UnknownError`** (157), not `null`. If the tool returns before the navigation commits, the caller gets the normal result string. Hash change, `pushState` and `window.open` do not affect the call. `null` appears **only for declarative forms** whose submit navigates (S5). | `null` → `navigated` stays. An `AbortError` not caused by us is a navigation or unload of the tool's document: **proposal A** below. |
+| S4 | 50 registrations → 50 `toolchange` events within ~2 ms (all). Polling `getTools()` every 10 ms never saw a partial list (0 → 50). `waitForToolsUntil` exists only on 160 and does not delay `getTools()` (0 tools during the wait). No readiness member on `ModelContext` (157/159: `registerTool`, `getTools`, `executeTool`, `on*`; 160 adds `waitForToolsUntil`). | Debounce (100 ms) is enough. `no-tools` right after `ready` may be transient, as documented. Nothing to wait for. |
+| S5 | ⚠️ No field, class or prototype tells a declarative tool from an imperative one (all). Only heuristics: a form-derived `inputSchema` always has `required`, adds `format` / `multipleOf`, and appends text such as "Dates MUST be provided in 'YYYY-MM-DD' format." to descriptions. Declarative tools have `annotations` `null`/`undefined` and `title` `''`. `respondWith()` → result string; normal submit → `null`; a form without `toolautosubmit` never resolves until aborted (`toolcancel` fires). Form values arrive as strings (`"2"`). | **Proposal B**: drop `kind` from `ToolDescriptor`. |
+| S6 | ⚠️ The result is **not always JSON**: a returned string comes back verbatim (`'plain string'`), anything else is `JSON.stringify`-ed, `undefined` and functions give `"undefined"`, `NaN` gives `"NaN"`, BigInt `"10"`, `Map`/`Error` `"{}"`. A returned string `'{"a":1}'` and an object `{a:1}` give the same result. A cyclic object or a rejected promise → `OperationError` (157: `UnknownError`). **Returning a `Symbol` crashes the renderer on 157 and 159**; 160 rejects with `OperationError`. 64 MB results pass in ~0.3 s, no size limit. | `ToolResult`: `raw` is always the string; `data` = `JSON.parse(raw)` with fallback to the raw string (so `"undefined"` stays a string). No size limit in the core; truncation stays in `/utils` (0.2.0). |
+| S7 | ✅ Without `getTools()`: `document.featurePolicy.allowsFeature('tools')` is `false` on a page with `Permissions-Policy: tools=()` and in a cross-origin iframe without `allow="tools"` (all), while `document.modelContext` still exists. ❌ Flag off and "no OT token" cannot be told apart: in both, `document.modelContext`, `ModelContext` and `ToolActivatedEvent` are missing and `featurePolicy.features()` does not even list `tools`. `document.permissionsPolicy` does not exist. CfT reports `navigator.userAgentData.brands` as `Chromium` (no `Google Chrome`). | `permissions-policy` can be raised synchronously in `support` (`featurePolicy` when present, `NotAllowedError` as fallback). `api-disabled` keeps one hint covering flag **or** token. `browser-unsupported` must accept the `Chromium` brand. |
+| S8 | ✅ Messages (all): `tabs.sendMessage` without receiver → "Could not establish connection. Receiving end does not exist." (also for a **non-existent tab id**); `scripting.executeScript` without host permission → `Cannot access contents of url "<url>". Extension manifest must request permission to access this host.`; on `chrome://` → "Cannot access a chrome:// URL"; `tabs.get(999999)` → "No tab with id: 999999." and `executeScript` on it → "No tab with id: 999999" (no period). After the extension reloads, an orphaned content script gets "Extension context invalidated." from `runtime.sendMessage`, `chrome.runtime.id` becomes `undefined`, and its open Port fires `onDisconnect`. All are plain `Error`s. | `explainChromeError` matches on these fragments (docs/06). `tab-closed` can only come from `tabs.get` / `executeScript`, not from `sendMessage`. Chrome Web Store and `view-source:` messages not tested (need network / other URLs). |
+| S9 | ✅ `scripting.executeScript({ func })` (default ISOLATED world) sees a global set by the content script; with `world: 'MAIN'` and from `page.evaluate` it is not visible (all). | `diagnoseTab` probe for `library-not-loaded` works as designed. |
+| S10 | ✅ `getTools()` returns new objects on every call, in the same (name-sorted) order; `source ?? window` is the same object across calls and `===` the frame's `window` (all). ⚠️ **157: an old `Tool` keeps working after unregister + re-register under the same name** (it runs the new registration); 159 and 160 reject with `NotFoundError`. | Frame key = `source ?? window` (P12) confirmed. The library must check staleness itself (it already compares definition versions), because 157 does not. |
+| S11 | 157: `Tool` is a **plain `Object`** with own enumerable keys (`description, name, origin, title, window`, plus `inputSchema` etc. only when given); absent fields are missing (`undefined`); `JSON.stringify(tool)` throws (circular `window`) and `{ ...tool }` copies the fields. 159: a `Tool` interface object with getters on the prototype, absent fields `null`, `window`; `JSON.stringify` → `{}`. 160: as 159 but `source` instead of `window`. All: `title` is `''` when absent; `inputSchema` is a parsed object; when `annotations` are given, all four booleans are filled in (defaults `false`); `structuredClone(tool)` throws. | Compat layer as planned (`source ?? window`, `== null`, empty `title` omitted). Serializing must read fields explicitly (157 would leak `window` through a spread). docs/01 "null since 160" is wrong for 159 (already `null`; only 157–158 use `undefined`). |
+| S12 | ✅ A caller in the navigating document never settles: `page.evaluate` fails with "Execution context was destroyed" (all). A content-script caller gets `pagehide` while its call is in flight (`inflight: 1`), and a `Port.postMessage` sent from the `pagehide` handler reaches the service worker before the Port's `onDisconnect` (~10 ms after the call started). | `pagehide` → settle in-flight calls as `navigated` and deliver them over `/rpc` before `channel-closed`: confirmed. |
+| S13 | See the table below. | Mapping in docs/06 confirmed with changes: 157 uses `UnknownError` where 159+ use `OperationError` / `NotFoundError`; arrays are accepted as input. |
+
+**S13 rejections** (159 / 160; 157 differs where noted):
+
+| Call | Result |
+|---|---|
+| `executeTool(tool, 'str' \| 42 \| null)` | `TypeError` "…parameter 2 is not of type 'object'." |
+| `executeTool(tool, [1])` | **accepted**, the tool receives the array |
+| `executeTool(tool, undefined)` | accepted, the tool receives `{}` |
+| `executeTool(tool, { a: 1n })` / cyclic input | `TypeError` "…Do not know how to serialize a BigInt" / "…Converting circular structure to JSON…" |
+| input with a function / a `Date` | the function is dropped, the `Date` becomes an ISO string |
+| `executeTool({}, …)` / `executeTool(null, …)` | `TypeError` "parameter 1 is not of type 'Tool'." (157: "…not of type 'RegisteredTool'." / "Failed to read the 'description' property from 'RegisteredTool'…") |
+| tool throws | `OperationError` "Tool execution failed." (157: `UnknownError` "Tool was executed but the invocation failed…") |
+| unregistered tool | `NotFoundError` "The requested tool was not found or is not accessible." (157: `UnknownError` "The operation failed for an unknown transient reason (e.g. out of memory).") |
+| `getTools({ fromOrigins: ['http://example.com' \| 'not a url' \| '*'] })` | `SecurityError` "Only secure origins are allowed in the fromOrigins list." |
+| `fromOrigins` with an unknown https origin / an origin with a path | accepted (ignored / treated as the origin) |
+| `signal` aborted without reason | `AbortError` "signal is aborted without reason"; already aborted → rejected at once, the tool never starts |
+| `signal.abort(reason)` | rejects with **the same `reason` object**; the page's tool sees a generic `AbortError`, not the caller's reason; `toolcancel` fires |
+| `getTools()` / `registerTool()` / `waitForToolsUntil()` with `Permissions-Policy: tools=()` | `NotAllowedError` "Access to the feature "tools" is disallowed by permissions policy." |
+
+A rejected input never starts the tool (no `toolactivated`), so `invalid-input` is safe to report as "did not run".
+
+#### Proposals from the spikes (need the owner's OK before step 3)
+
+- **A — navigation of imperative tools.** An `AbortError` that we did not cause means the tool's document navigated or
+  unloaded mid-call. Today docs/06 maps it to the error `aborted`. Proposal: report it as
+  `{ status: 'navigated' }` like `null` (the tool may have run; refresh the list), and keep `aborted` only for
+  157's `UnknownError` when the document is gone. Alternative: keep `aborted` and document that imperative tools
+  never yield `navigated`.
+- **B — drop `kind`** from `ToolDescriptor`: nothing on the `Tool` object distinguishes declarative tools.
+- **C — 157 compat for errors.** On 157, `UnknownError` covers a throwing tool, an unregistered tool and a navigation.
+  Proposal: map `UnknownError` to `tool-failed` with the original `cause`, and rely on our own version check (S10)
+  instead of `NotFoundError`.
+- **D — `invalid-input` also accepts arrays** (Chrome does); docs/01 and docs/06 say "not a JSON object". Proposal:
+  pass arrays through as Chrome does and fix the docs.
+- **E — synchronous `permissions-policy`** from `document.featurePolicy.allowsFeature('tools')` (S7), and accept the
+  `Chromium` brand in `browser-unsupported`.
+
+#### S1 origin-trial token (P24)
+
+The Origin Trials developer guide describes requesting a token for `localhost`
+([developer guide](https://github.com/GoogleChrome/OriginTrials/blob/gh-pages/developer-guide.md), "How can I
+experiment with the new feature locally?"). Tokens match the origin exactly (scheme, host **and port**), so register
+the WebMCP origin trial ([registration](https://developer.chrome.com/origintrials/#/register_trial/4163014905550602241))
+for **`http://localhost:4317`** (the e2e server, `E2E_PORT`). Then run
+`WEBMCP_OT_TOKEN=<token> pnpm test:e2e e2e/spikes/s01` (PowerShell: `$env:WEBMCP_OT_TOKEN='<token>'`); `ot.html` puts
+the token in a `<meta http-equiv="origin-trial">`. If the console refuses `localhost`, fall back to the GitHub Pages
+origin (P24). Until then S1c is skipped as pending.
 
 Purely extension-side questions (activeTab with the side panel, `registerContentScripts` with optional permissions,
 service-worker suspension) are **not our spikes** — they go into the integration guide (docs/02).

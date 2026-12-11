@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>imperative</title>
+<p>Imperative tools: echo, add, bare, debug_dump, throws, slow, navigate, result_of.</p>
+<script type="module">
+  import { registerStandardTools } from './tools.js';
+
+  await registerStandardTools();
+  window.spike.ready = true;
+</script>

@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>burst</title>
+<p>Registers ?count= (default 50) tools at once after ?delay= ms, inside waitForToolsUntil when available.</p>
+<script type="module">
+  import { record, register } from './tools.js';
+
+  const params = new URLSearchParams(location.search);
+  const count = Number(params.get('count') ?? 50);
+  const delay = Number(params.get('delay') ?? 500);
+  const mc = document.modelContext;
+  let done;
+  const until = new Promise((resolve) => (done = resolve));
+  window.hasWaitForToolsUntil = typeof mc.waitForToolsUntil === 'function';
+  if (window.hasWaitForToolsUntil) {
+    mc.waitForToolsUntil(until);
+    record('waitForToolsUntil');
+  }
+  setTimeout(async () => {
+    record('burst-start', count);
+    await Promise.all(
+      Array.from({ length: count }, (_, i) =>
+        register({ name: `burst_${String(i).padStart(2, '0')}`, description: `Burst tool ${i}`, execute: () => i }),
+      ),
+    );
+    record('burst-end', count);
+    done();
+    window.spike.ready = true;
+  }, delay);
+</script>

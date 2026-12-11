@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>blocked</title>
+<p>Served with <code>Permissions-Policy: tools=()</code>.</p>
+<script type="module">
+  import { register } from './tools.js';
+
+  try {
+    await register({ name: 'blocked_echo', description: 'Should not register.', execute: (i) => i });
+  } catch {}
+  window.spike.ready = true;
+</script>

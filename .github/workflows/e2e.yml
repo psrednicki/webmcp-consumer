@@ -1,0 +1,43 @@
+name: E2E
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: Chrome for Testing ${{ matrix.channel }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: ["157", stable, beta]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Chrome for Testing ${{ matrix.channel }}
+        run: pnpm e2e:install "$CHANNEL"
+        env:
+          CHANNEL: ${{ matrix.channel }}
+      - name: Install system dependencies
+        run: pnpm exec playwright install-deps chromium
+      - name: Run e2e
+        run: pnpm test:e2e --project="cft-$CHANNEL"
+        env:
+          CHANNEL: ${{ matrix.channel }}
