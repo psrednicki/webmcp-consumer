@@ -1,0 +1,158 @@
+// Side panel: connects to the content script of the tab it shows over a `chrome.runtime.Port`, mirrors the page's
+// WebMCP tools with `createRemoteWebMCP()`, runs them, and explains setup problems with `diagnoseTab()`.
+// Everything the page provides (names, descriptions, results) is untrusted: it is only ever set as text.
+import { diagnoseTab, explainChromeError } from './vendor/webmcp-consumer/extension/index.js';
+import { createRemoteWebMCP } from './vendor/webmcp-consumer/rpc/index.js';
+
+const $ = (id) => document.getElementById(id);
+
+/** Creates an element; strings in `children` become text nodes, never HTML. */
+function el(tag, props = {}, children = []) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+// Wraps a `chrome.runtime.Port` in the library's `Channel` shape (same helper as in content.js).
+const portChannel = (port) => ({
+  send: (msg) => port.postMessage(msg),
+  onMessage(cb) {
+    port.onMessage.addListener(cb);
+    return () => port.onMessage.removeListener(cb);
+  },
+  onClose(cb) {
+    const listener = () => cb();
+    port.onDisconnect.addListener(listener);
+    return () => port.onDisconnect.removeListener(listener);
+  },
+});
+
+// `?tabId=` pins the panel to one tab (useful when the panel page is opened as a normal tab);
+// otherwise the panel follows the active tab of its window.
+const pinnedTabId = Number(new URLSearchParams(location.search).get('tabId')) || undefined;
+let tabId;
+let remote;
+let port;
+
+async function connect(id) {
+  remote?.destroy();
+  port?.disconnect();
+  remote = undefined;
+  port = undefined;
+  tabId = id;
+  $('diagnosis').replaceChildren();
+  const tab = await chrome.tabs.get(id).catch(() => undefined);
+  $('url').textContent = tab?.url ?? '';
+  $('status').textContent = 'Connecting…';
+  renderIssues([]);
+  renderTools([]);
+
+  try {
+    port = chrome.tabs.connect(id, { name: 'webmcp', frameId: 0 });
+  } catch (error) {
+    // explainChromeError() turns Chrome's error message into an issue with a hint.
+    $('status').textContent = 'Cannot connect to this tab.';
+    renderIssues([explainChromeError(error)]);
+    return;
+  }
+  const current = createRemoteWebMCP(portChannel(port));
+  remote = current;
+  current.onToolsChange(() => current === remote && render());
+  current.onIssue(() => current === remote && render());
+  await current.ready;
+  if (current === remote) render();
+}
+
+function render() {
+  const { support, issues, tools } = remote;
+  $('status').textContent = support.supported
+    ? `${tools.length} tool${tools.length === 1 ? '' : 's'} on this page.`
+    : `WebMCP is not usable here (${support.issue.code}). Try "Diagnose this tab".`;
+  renderIssues(issues);
+  renderTools(tools);
+}
+
+function issueItem(issue) {
+  return el('li', { className: `issue ${issue.severity}` }, [
+    el('strong', {}, [issue.code]),
+    ` (${issue.severity}): ${issue.message}`,
+    el('pre', {}, [issue.hint]),
+  ]);
+}
+
+function renderIssues(issues) {
+  $('issues').replaceChildren(...issues.map(issueItem));
+}
+
+function renderTools(tools) {
+  $('tools').replaceChildren(
+    ...(tools.length ? tools.map(toolItem) : [el('li', { className: 'muted' }, ['No tools.'])]),
+  );
+}
+
+function toolItem(tool) {
+  const badges = Object.entries(tool.annotations)
+    .filter(([, on]) => on)
+    .map(([name]) => el('span', { className: 'badge' }, [name]));
+  const input = el('textarea', { rows: 3, value: '{}', ariaLabel: `Input for ${tool.name}` });
+  const output = el('pre', { ariaLive: 'polite' });
+  const run = el('button', { type: 'button' }, ['Run']);
+  run.addEventListener('click', () => runTool(tool, input.value, output, run));
+  return el('li', { className: 'tool' }, [
+    el('strong', {}, [tool.title || tool.name]),
+    ...badges,
+    el('div', { className: 'muted' }, [tool.local ? tool.name : `${tool.name} (in a frame)`]),
+    el('div', {}, [tool.description]),
+    input,
+    run,
+    output,
+  ]);
+}
+
+async function runTool(tool, text, output, button) {
+  let input;
+  try {
+    input = JSON.parse(text);
+  } catch {
+    output.textContent = 'The input is not valid JSON.';
+    return;
+  }
+  // The page marks irreversible tools with consequentialHint: ask before running them.
+  if (tool.annotations.consequentialHint && !confirm(`"${tool.name}" may have irreversible effects. Run it?`)) return;
+  button.disabled = true;
+  output.textContent = 'Running…';
+  // Execute by id: if the page re-registered the tool meanwhile, this reports `not-found`
+  // instead of running a different definition.
+  const result = await remote.execute(tool.id, input).result;
+  button.disabled = false;
+  if (result.status === 'success') output.textContent = JSON.stringify(result.data, null, 2);
+  else if (result.status === 'navigated') output.textContent = 'The page navigated while the tool ran.';
+  else output.textContent = `${result.error.code}: ${result.error.message}\n\n${result.error.hint}`;
+}
+
+$('diagnose').addEventListener('click', async () => {
+  if (tabId === undefined) return;
+  const report = await diagnoseTab(tabId);
+  $('diagnosis').replaceChildren(
+    ...(report.issues.length ? report.issues.map(issueItem) : [el('li', {}, ['No problems found.'])]),
+  );
+});
+
+// A reload or navigation replaces the content script; the new one says hello once it runs.
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (msg?.type === 'webmcp-content-ready' && sender.tab?.id === tabId && sender.frameId === 0) connect(tabId);
+});
+chrome.tabs.onUpdated.addListener((id, change) => {
+  if (id === tabId && change.url) $('url').textContent = change.url;
+});
+
+if (pinnedTabId) {
+  connect(pinnedTabId);
+} else {
+  const { id: windowId } = await chrome.windows.getCurrent();
+  chrome.tabs.onActivated.addListener((info) => {
+    if (info.windowId === windowId) connect(info.tabId);
+  });
+  const [active] = await chrome.tabs.query({ active: true, windowId });
+  if (active?.id) connect(active.id);
+}

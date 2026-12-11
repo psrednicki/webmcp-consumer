@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>WebMCP tools</title>
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 0; padding: 12px; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  h2 { font-size: 14px; margin: 16px 0 6px; }
+  #url { color: GrayText; word-break: break-all; margin: 0 0 8px; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { border: 1px solid #8884; border-radius: 6px; padding: 8px; margin-bottom: 8px; }
+  .issue.error { border-color: #d33; }
+  .issue.warning { border-color: #c90; }
+  .muted { color: GrayText; }
+  .badge { font-size: 11px; border: 1px solid #8886; border-radius: 4px; padding: 0 4px; margin-left: 4px; }
+  textarea { box-sizing: border-box; width: 100%; font: 12px ui-monospace, monospace; margin: 6px 0 4px; }
+  pre { white-space: pre-wrap; word-break: break-word; font: 12px ui-monospace, monospace; margin: 6px 0 0; }
+</style>
+<h1>WebMCP tools</h1>
+<p id="url"></p>
+<p id="status" role="status">Connecting…</p>
+<ul id="issues" aria-label="Issues"></ul>
+
+<h2>Tools</h2>
+<ul id="tools" aria-label="Tools"></ul>
+
+<h2>Diagnostics</h2>
+<button id="diagnose" type="button">Diagnose this tab</button>
+<ul id="diagnosis" aria-label="Diagnosis"></ul>
+
+<script type="module" src="sidepanel.js"></script>
+</html>

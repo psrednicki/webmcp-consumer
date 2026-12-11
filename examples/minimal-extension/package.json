@@ -1,0 +1,15 @@
+{
+  "name": "webmcp-consumer-minimal-extension",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Minimal Chrome extension that lists and runs a page's WebMCP tools with webmcp-consumer.",
+  "type": "module",
+  "scripts": {
+    "vendor": "node scripts/vendor.js",
+    "demo": "node scripts/demo-server.js",
+    "start": "node scripts/vendor.js && node scripts/demo-server.js"
+  },
+  "dependencies": {
+    "webmcp-consumer": "file:../.."
+  }
+}

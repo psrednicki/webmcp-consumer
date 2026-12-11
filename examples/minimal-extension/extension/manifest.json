@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "WebMCP consumer: minimal example",
+  "version": "0.0.0",
+  "description": "Lists the WebMCP tools of the current tab in a side panel, runs them and diagnoses setup problems.",
+  "minimum_chrome_version": "157",
+  "action": { "default_title": "Open the WebMCP tools panel" },
+  "side_panel": { "default_path": "sidepanel.html" },
+  "background": { "service_worker": "sw.js" },
+  "permissions": ["sidePanel", "tabs", "scripting"],
+  "host_permissions": ["http://localhost/*", "https://*/*"],
+  "content_scripts": [
+    {
+      "matches": ["http://localhost/*", "https://*/*"],
+      "js": ["vendor/webmcp-consumer/webmcp-consumer.iife.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
