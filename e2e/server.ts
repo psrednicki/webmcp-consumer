@@ -2,6 +2,8 @@
  * Static server for `e2e/pages`, reachable as two origins on one port:
  * `http://localhost:PORT` (primary) and `http://127.0.0.1:PORT` (cross-origin). Both are secure contexts.
  *
+ * `/example/…` serves the demo page of `examples/minimal-extension/demo`.
+ *
  * Per-path headers:
  * - `blocked.html` → `Permissions-Policy: tools=()`
  * - `ot.html` → `<meta http-equiv="origin-trial">` filled from `WEBMCP_OT_TOKEN` (spike S1, P24)
@@ -14,6 +16,7 @@ import { extname, join, normalize, resolve } from 'node:path';
 
 export const PORT: number = Number(process.env.E2E_PORT ?? 4317);
 const root = resolve(import.meta.dirname, 'pages');
+const exampleRoot = resolve(import.meta.dirname, '..', 'examples', 'minimal-extension', 'demo');
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -31,8 +34,11 @@ const server = createServer(async (req, res) => {
     res.end('ok');
     return;
   }
-  const path = normalize(join(root, url.pathname === '/' ? 'index.html' : url.pathname));
-  if (!path.startsWith(root)) {
+  const example = url.pathname.startsWith('/example/');
+  const base = example ? exampleRoot : root;
+  const relative = example ? url.pathname.slice('/example'.length) : url.pathname;
+  const path = normalize(join(base, relative.endsWith('/') ? `${relative}index.html` : relative));
+  if (!path.startsWith(base)) {
     res.writeHead(403).end();
     return;
   }

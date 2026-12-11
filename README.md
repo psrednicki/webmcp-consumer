@@ -1,58 +1,277 @@
-# WebMCP consumer library — project base (research)
+# webmcp-consumer
 
-As of **2026-12-11**. Phase: research done, decisions confirmed; preparing to start implementation.
+Use the [WebMCP](https://github.com/webmachinelearning/webmcp) tools a web page already exposes: detect support,
+list the tools, follow changes, and run them with a timeout and cancellation. Every result is plain JSON, and every
+problem comes back as an issue with a code and a hint that says what to fix.
 
-> This README indexes the research. It will be replaced by the public package README in step 5 of the plan.
+Made for browser-extension authors. You inject the library into the page however you like; the manifest,
+permissions, messaging, UI and the model loop stay yours.
 
-## Goal
+- Never registers tools: it only reads and runs the ones the page exposes.
+- No UI, no framework, no runtime dependencies in the core.
+- The core never touches `chrome.*`: it runs in a content script, the page itself, an iframe or Playwright.
+- Optional subpaths: `webmcp-consumer/rpc` (use the tools from a side panel or service worker over a channel you
+  provide) and `webmcp-consumer/extension` (read-only diagnostics for your manifest and the tab).
 
-A small npm library, **`webmcp-consumer`**, that **handles WebMCP on the page**: detect support → list tools →
-track changes → execute (timeout, cancellation) → normalized result or an actionable error.
+> **Status:** 0.x, not yet published to npm. WebMCP is still experimental in Chrome, and the API can change until it
+> ships without a flag or origin trial.
 
-The client is, for example, an extension author who injects the library into the page however they like and handles
-the manifest, permissions, messaging, UI and LLM themselves. The library:
-- never registers tools — it only uses the ones the page already exposes,
-- has no UI,
-- depends on no framework,
-- does not use `chrome.*` in its core,
-- returns only serializable data.
+## Requirements
+
+- Chrome 157 or newer, with WebMCP turned on: `chrome://flags/#enable-webmcp-testing` (command line:
+  `--enable-features=WebMCP`), or a page with an origin-trial token.
+- A secure context: `https://` or `localhost`.
+- TypeScript 5.0 or newer if you use the types. The package is ESM only, plus an IIFE build for `executeScript`.
+
+## Install
+
+```sh
+npm install webmcp-consumer
+```
+
+## Quick start
+
+In a content script (or any page script):
 
 ```ts
 import { createWebMCP } from 'webmcp-consumer';
 
 const webmcp = createWebMCP();
 await webmcp.ready;
-webmcp.onToolsChange(({ tools }) => send(tools));
+
+if (!webmcp.support.supported) console.warn(webmcp.support.issue.hint);
+
+console.log(webmcp.tools.map((tool) => tool.name));
+webmcp.onToolsChange(({ tools, added, removed }) => console.log(tools.length, added, removed));
+
 const { result } = webmcp.execute('search', { query: 'shoes' }, { timeoutMs: 30_000 });
+const outcome = await result;
+if (outcome.status === 'success') console.log(outcome.data);
+else if (outcome.status === 'navigated') console.log('The page navigated; refresh the list.');
+else console.warn(outcome.error.code, outcome.error.hint);
 ```
 
-## Starting implementation
+- `tools` are frozen plain objects (`ToolDescriptor`): `id`, `name`, `title`, `description`, `inputSchema`,
+  `annotations` (`readOnlyHint`, `untrustedContentHint`, `consequentialHint`, `debugging`), `origin`, `local`.
+- `execute(idOrName, input, options)` returns `{ result, cancel }`. `result` never rejects: it resolves to
+  `success` (`data` is the parsed result, `raw` the string the browser returned), `navigated`, or `error`
+  (an issue plus `retriable`).
+- A tool `id` includes the frame, the name and a definition version. Running a stale `id` gives `not-found` instead of
+  silently running a tool whose definition changed. Running by `name` uses the current definition.
+- Treat what the page returns as untrusted input, especially when `untrustedContentHint` is set, and ask the user
+  before running tools with `consequentialHint`.
 
-Step-by-step plan: [docs/08-implementation-plan.md](docs/08-implementation-plan.md).
-Decisions confirmed on 2026-12-11: [docs/05-decisions-and-questions.md](docs/05-decisions-and-questions.md).
+## Integration recipes
 
-## Documents
+### Static content script
 
-| File | Contents |
+Load the IIFE build (global `WebMCPConsumer`) before your script, and create the instance when the page loads:
+
+```json
+{
+  "minimum_chrome_version": "157",
+  "content_scripts": [
+    {
+      "matches": ["https://shop.example/*"],
+      "js": ["webmcp-consumer.iife.js", "content.js"]
+    }
+  ]
+}
+```
+
+```js
+// content.js
+const webmcp = WebMCPConsumer.createWebMCP();
+```
+
+Copy `node_modules/webmcp-consumer/dist/webmcp-consumer.iife.js` into your extension, or bundle the ESM entry into
+your content script instead.
+
+### On demand with `chrome.scripting.executeScript`
+
+Needs `"permissions": ["scripting"]` and host access (`host_permissions` or `activeTab`):
+
+```js
+await chrome.scripting.executeScript({ target: { tabId }, files: ['webmcp-consumer.iife.js'] });
+const [{ result }] = await chrome.scripting.executeScript({
+  target: { tabId },
+  func: async () => {
+    const webmcp = WebMCPConsumer.createWebMCP();
+    await webmcp.ready;
+    return webmcp.tools;
+  },
+});
+```
+
+Injecting twice is safe: a second `createWebMCP()` in the same frame returns the existing instance and reports
+`multiple-instances`.
+
+### Registered at runtime with `chrome.scripting.registerContentScripts`
+
+```js
+await chrome.scripting.registerContentScripts([
+  { id: 'webmcp', matches: ['https://shop.example/*'], js: ['webmcp-consumer.iife.js', 'content.js'] },
+]);
+```
+
+Content scripts, static or registered, do not run in tabs that were already open: those need a reload or
+`executeScript`. `diagnoseTab()` reports this as `library-not-loaded`.
+
+### Frames: `scope: 'all'` or `scope: 'local'`
+
+- **Top frame only, `scope: 'all'` (default):** one instance in the top frame sees the tools of every same-origin
+  frame and can run them. Tools from other frames have `local: false`.
+- **Every frame, `scope: 'local'`:** with `"all_frames": true`, each frame lists only its own tools. Use this when you
+  address frames yourself (for example by `frameId`).
+
+Cross-origin frames stay hidden unless the frame allows it (`allow="tools"`), the page lists your origin in
+`exposedTo`, and you pass `fromOrigins`:
+
+```js
+const webmcp = createWebMCP({ fromOrigins: ['https://widget.example'] });
+```
+
+### From a side panel, popup or service worker (`/rpc`)
+
+WebMCP only exists in pages. Serve the instance from the content script and use it elsewhere through any channel
+with `send`, `onMessage` and optionally `onClose`, for example a `chrome.runtime.Port`:
+
+```js
+const portChannel = (port) => ({
+  send: (msg) => port.postMessage(msg),
+  onMessage(cb) {
+    port.onMessage.addListener(cb);
+    return () => port.onMessage.removeListener(cb);
+  },
+  onClose(cb) {
+    port.onDisconnect.addListener(cb);
+    return () => port.onDisconnect.removeListener(cb);
+  },
+});
+
+// content script (IIFE): the build includes exposeWebMCP
+const webmcp = WebMCPConsumer.createWebMCP();
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === 'webmcp') WebMCPConsumer.exposeWebMCP(webmcp, portChannel(port));
+});
+```
+
+```js
+// side panel
+import { createRemoteWebMCP } from 'webmcp-consumer/rpc';
+
+const port = chrome.tabs.connect(tabId, { name: 'webmcp', frameId: 0 });
+const remote = createRemoteWebMCP(portChannel(port));
+await remote.ready;
+const outcome = await remote.execute('search', { query: 'shoes' }).result;
+```
+
+The remote instance has the same API as `createWebMCP()` except `getNativeTool()`. If nothing answers, it reports
+`no-receiver`; if the port closes during a call, `channel-closed`.
+
+### Diagnostics (`/extension`)
+
+```js
+import { diagnoseTab, explainChromeError } from 'webmcp-consumer/extension';
+
+const report = await diagnoseTab(tabId); // { ok, issues, url, chromeVersion }
+for (const issue of report.issues) console.warn(issue.code, issue.hint);
+
+try {
+  await chrome.scripting.executeScript({ target: { tabId }, files: ['webmcp-consumer.iife.js'] });
+} catch (error) {
+  console.warn(explainChromeError(error).hint);
+}
+```
+
+`diagnoseTab()` reads your manifest, the tab and your permissions, and probes the tab for the library. It only reads:
+it never changes permissions or injects your scripts. The hints quote the manifest entry to add.
+
+## Example
+
+[`examples/minimal-extension`](examples/minimal-extension): a content script with `createWebMCP()` and
+`exposeWebMCP()`, and a side panel that lists the tools, runs them and calls `diagnoseTab()`. Its README gets it
+running in a few minutes.
+
+## Issue codes
+
+Every issue is `{ code, severity, message, hint, docs?, cause? }`. The full catalog with hints is in
+[docs/06-errors-and-diagnostics.md](docs/06-errors-and-diagnostics.md).
+
+| Code | Raised by | Means |
+|---|---|---|
+| `wrong-context` | core | No page here (service worker, side panel, popup). Use a content script or `/rpc`. |
+| `insecure-context` | core | The page is not `https` or `localhost`. |
+| `legacy-api` | core | Only the old `navigator.modelContext` (or a page polyfill) exists. |
+| `browser-unsupported` | core | Not Chrome 157 or newer. |
+| `api-disabled` | core | WebMCP is off: flag or origin trial missing. |
+| `permissions-policy` | core, execute | The page or frame blocks WebMCP (`Permissions-Policy: tools`). |
+| `invalid-option` | core | A `createWebMCP()` option is invalid, e.g. a non-https `fromOrigins` entry. |
+| `no-tools` | core | The page exposes no tools (yet). Info. |
+| `cross-origin-hidden` | core | Cross-origin frames exist and their tools are hidden. Info. |
+| `multiple-instances` | core | `createWebMCP()` ran twice in one frame; the first instance is reused. |
+| `not-found` | execute | The tool is gone or its definition changed. Refresh the list. |
+| `ambiguous-name` | execute | Several frames have a tool with this name. Run it by `id`. |
+| `invalid-input` | execute | The input is not a plain JSON object or array. |
+| `tool-failed` | execute | The page's tool threw. |
+| `timeout` | execute | No answer within `timeoutMs`. The tool may still have run. |
+| `cancelled` | execute | `cancel()` or your `signal`. |
+| `invalid-state` | execute | The document is not active (e.g. in the back/forward cache). Retriable. |
+| `opaque-origin` | execute | Tools of a sandboxed frame cannot run. |
+| `unknown-error` | execute | Anything else. See `cause`. |
+| `no-receiver` | `/rpc` | Nothing serves the instance on the other side: no content script in the tab. |
+| `channel-timeout` | `/rpc` | The other side stopped answering. |
+| `channel-closed` | `/rpc` | The channel closed (navigation, tab closed, extension reloaded). |
+| `protocol-mismatch` | `/rpc` | Different library versions on the two sides. Rebuild. |
+| `missing-host-permission` | `/extension` | No host permission for the tab's URL. |
+| `restricted-url` | `/extension` | Extensions cannot access this page (`chrome://`, the Web Store, the PDF viewer…). |
+| `file-access-disabled` | `/extension` | A `file://` tab without "Allow access to file URLs". |
+| `missing-permission` | `/extension` | `scripting` is missing from `permissions`. |
+| `content-script-not-matching` | `/extension` | No content script matches the tab's URL. |
+| `min-chrome-version` | `/extension` | `minimum_chrome_version` is missing or below 157. |
+| `host-permission-not-granted` | `/extension` | An optional host permission the user has not granted. |
+| `library-not-loaded` | `/extension` | The library is not running in the tab (e.g. the tab was open before install). |
+| `extension-reloaded` | `/extension` | The extension was reloaded; refresh the tab. |
+| `tab-closed` | `/extension` | The tab is gone. |
+
+## FAQ
+
+**Does it work under the MV3 content security policy?** Yes. The library uses no `eval` or `new Function`.
+
+**Can I validate input with Ajv?** Not in an MV3 extension: Ajv compiles schemas with `new Function`, which the CSP
+blocks. The browser does not validate input against `inputSchema` either. Input validation with a CSP-safe validator
+is planned for 0.2.0 (`webmcp-consumer/validate`).
+
+**Why does a tool name appear twice?** Names are unique only within one document. With `scope: 'all'` you also see
+the tools of same-origin frames; run such tools by `id`, or use `scope: 'local'`.
+
+**What happens when a tool navigates the page?** The call resolves with `status: 'navigated'`. The tool may have
+run; the page's tools are gone with the old document, so refresh the list (a new content script runs on the new
+page). Over `/rpc`, the port closes too.
+
+**Why are cross-origin iframe tools missing?** The frame needs `allow="tools"`, the page must list your origin in
+`exposedTo`, and you must pass `fromOrigins`. Without all three, Chrome hides them silently; the library reports
+`cross-origin-hidden`.
+
+**Does it support MCP-B or other polyfills?** No. It uses only the native `document.modelContext` API.
+
+## Documentation
+
+| Document | Contents |
 |---|---|
 | [docs/01-webmcp-api.md](docs/01-webmcp-api.md) | WebMCP: page and consumer API, events, errors, Chrome version matrix |
 | [docs/02-chrome-extension-platform.md](docs/02-chrome-extension-platform.md) | Notes for integrators (MV3: scripting, activeTab, tabs, CSP, service worker, testing) |
 | [docs/03-landscape.md](docs/03-landscape.md) | Existing solutions and the niche |
-| [docs/04-architecture.md](docs/04-architecture.md) | Scope, `createWebMCP()` API, tool ids, optional `/rpc`, `/utils`, `/validate`, `/extension` |
-| [docs/05-decisions-and-questions.md](docs/05-decisions-and-questions.md) | Decisions, open questions, spikes, roadmap |
-| [docs/06-errors-and-diagnostics.md](docs/06-errors-and-diagnostics.md) | Error catalog with hints, integration diagnostics (`diagnoseTab`, `explainChromeError`) |
-| [docs/07-types.md](docs/07-types.md) | Official `webmcp-types`: coverage, gaps, how we use them; rules for our public types |
-| [docs/08-implementation-plan.md](docs/08-implementation-plan.md) | Implementation plan: skeleton, repo standard, spikes, core, add-ons, 0.1.0 |
+| [docs/04-architecture.md](docs/04-architecture.md) | Scope, API, tool ids, the optional subpaths |
+| [docs/05-decisions-and-questions.md](docs/05-decisions-and-questions.md) | Decisions, spikes, roadmap |
+| [docs/06-errors-and-diagnostics.md](docs/06-errors-and-diagnostics.md) | Issue catalog with hints, `diagnoseTab`, `explainChromeError` |
+| [docs/07-types.md](docs/07-types.md) | Public types and how they relate to `webmcp-types` |
+| [docs/08-implementation-plan.md](docs/08-implementation-plan.md) | Implementation plan |
 
-## TL;DR
+## Contributing
 
-- Native WebMCP consumer = `document.modelContext.getTools()` + `executeTool(toolObj, input)` + `toolchange`.
-  Works from a content script (ISOLATED world) and from the page itself.
-- The library is a thin layer over that API: serialization, change diffs, execute with timeout/abort, error mapping,
-  compat for Chrome 157–159 and 160+ (stable is 159 until 2027-01-05).
-- `getTools()` returns new `Tool` objects on every call, so tool ids are frame + name + definition version:
-  calling a stale id fails with `not-found` instead of silently running a changed tool.
-- Every problem is a `WebMCPIssue` with a code and a hint (e.g. "no host_permissions for this site", "no content script in this tab", "enable the WebMCP flag").
-- Optional: `/extension` (manifest and permission diagnostics, read-only `chrome.*`), `/rpc` (calls over any message channel the client provides),
-  `/utils` (annotations, spotlighting, schema formats), `/validate`.
-- The demo extension lives in `examples/` and is not part of the package.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)

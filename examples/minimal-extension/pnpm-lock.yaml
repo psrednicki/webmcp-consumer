@@ -1,0 +1,29 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      webmcp-consumer:
+        specifier: file:../..
+        version: file:../..
+
+packages:
+
+  webmcp-consumer@file:../..:
+    resolution: {directory: ../.., type: directory}
+
+  webmcp-types@0.2.1:
+    resolution: {integrity: sha512-KhOslVjfP4Oy8QvRPrsSppxiBTs3NyLU2qFPR/IWdwtsxol/o5eOj5TZQf+DXLwmz1bTQ7AliRBAVxZS0MrJWg==}
+
+snapshots:
+
+  webmcp-consumer@file:../..:
+    dependencies:
+      webmcp-types: 0.2.1
+
+  webmcp-types@0.2.1: {}
