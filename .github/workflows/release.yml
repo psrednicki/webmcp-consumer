@@ -32,9 +32,9 @@ jobs:
       # opens or updates the "Version Packages" PR.
       - uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
-          commit: "chore(repo): version packages"
-          title: "chore(repo): version packages"
-          publish: ${{ vars.NPM_PUBLISH == 'true' && 'pnpm release' || '' }}
+          commit-message: "chore(repo): version packages"
+          pr-title: "chore(repo): version packages"
+          publish-script: ${{ vars.NPM_PUBLISH == 'true' && 'pnpm release' || '' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_CONFIG_PROVENANCE: "true"
