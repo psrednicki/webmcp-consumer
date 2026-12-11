@@ -2,6 +2,7 @@
  * `exposeWebMCP()`: the page side of `/rpc`. Answers a remote consumer over a client-supplied channel. Raises no
  * issues of its own, so the IIFE (core + `exposeWebMCP`) carries no `/rpc` hints.
  */
+import { toCause } from '../core/issues';
 import type { ExecuteOptions, JsonValue, ToolCall, ToolResult } from '../core/types';
 import { classify, message, type RpcBody } from './protocol';
 import type { Channel, RemoteWebMCPConsumer } from './types';
@@ -49,8 +50,15 @@ export function exposeWebMCP(webmcp: RemoteWebMCPConsumer, channel: Channel): ()
       // The channel is gone; `onClose`, if supplied, cleans up.
     }
   };
-  const sendResult = (callId: number, result: ToolResult): void =>
-    send({ type: 'result', callId, result: result as ToolResult<JsonValue> });
+  const sendResult = (callId: number, result: ToolResult): void => {
+    if (stopped) return;
+    try {
+      channel.send(message({ type: 'result', callId, result: result as ToolResult<JsonValue> }));
+    } catch (error) {
+      // Too large for the channel, or the channel is gone. Say so, or the remote waits for its whole timeout.
+      send({ type: 'result-failed', callId, cause: toCause(error) });
+    }
+  };
   const sendReady = (): void =>
     send({ type: 'ready', support: webmcp.support, issues: webmcp.issues, tools: webmcp.tools });
   const cancelAll = (): void => {

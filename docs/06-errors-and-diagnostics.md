@@ -41,7 +41,7 @@ consulted; it only picks the hint when the API is missing.
 | `insecure-context` | `!isSecureContext` (http) | "WebMCP requires HTTPS or localhost." |
 | `legacy-api` | `navigator.modelContext` exists, `document.modelContext` does not | "Found `navigator.modelContext`: an old Chrome API or a page polyfill (e.g. MCP-B in the main world). This library uses only the native `document.modelContext` (Chrome ≥ 157)." |
 | `browser-unsupported` | no `document.modelContext`, and not Chromium ≥ 157 (`navigator.userAgentData`) | "Chrome ≥ 157 is required." |
-| `api-disabled` | no `document.modelContext` on Chromium ≥ 157 | "Enable `chrome://flags/#enable-webmcp-testing` (command line: `--enable-features=WebMCP`), or the page needs an origin-trial token." (details after spikes S0 and S7) |
+| `api-disabled` | no `document.modelContext` on Chromium ≥ 157 | "Enable `chrome://flags/#enable-webmcp-testing` (command line: `--enable-features=WebMCP`), or the page needs an origin-trial token. With a token, run content scripts at `document_end` or later." |
 | `permissions-policy` | `getTools` / `executeTool` reject with `NotAllowedError`, or the `tools` policy is disabled | "The page or frame blocks WebMCP (`Permissions-Policy: tools`). Iframes need `allow=\"tools\"`." |
 | `invalid-option` | `getTools` rejects with `SecurityError` (an origin in `fromOrigins` is not potentially trustworthy), or another option is invalid | "Check the `createWebMCP()` options: `fromOrigins` must list https (or localhost) origins." |
 | `no-tools` (info) | API works, list empty after `ready`; removed when tools appear | "The page exposes no tools, or is still registering them." |
@@ -76,13 +76,14 @@ call was in flight (spike S12). The tool may have run; the client should refresh
 | `no-receiver` | no reply to `connect` within `channelTimeoutMs`, or the channel closed before any reply / Chrome: *"Receiving end does not exist"* | no | "`exposeWebMCP()` is not running on the other side. Usually: no content script in this tab (tab opened before the extension was installed, `matches` does not cover the URL, `run_at` too late)." |
 | `channel-timeout` | the other side answered `connect` but sent no tool list in time, or no result arrived within `timeoutMs + channelTimeoutMs` | yes | "The channel is not responding. Check whether the port was closed (navigation, service worker suspended)." |
 | `channel-closed` | the channel closed (`Channel.onClose`) while calls were in flight | no | "The other side went away (navigation, tab closed, extension reloaded). The tool may have run; refresh the list before retrying." |
+| `result-not-sent` | the channel refused the result of a call (e.g. a `chrome.runtime.Port` message over 64 MiB); the channel stays usable | no | "The result is probably too large: Chrome limits an extension message to 64 MiB. The tool has run, so check before retrying. Ask it for less data, or use the result in the content script." |
 | `protocol-mismatch` | a message with another protocol version (`v`) arrived | no | "Different library versions in the content script and the panel. Rebuild the extension." |
 
 ## Catalog — `/extension` (`diagnoseTab(tabId)`, `explainChromeError(err)`)
 
 `/extension` runs in the service worker, side panel or popup. It only reads (`tabs.get`, `runtime.getManifest`,
 `extension.isAllowedFileSchemeAccess`, `permissions.contains`, and a probe with `scripting.executeScript({ func })`
-that reads the library's global marker). It never injects the library, requests permissions or sends messages.
+that reads the library's global marker and whether the page has WebMCP). It never injects the library, requests permissions or sends messages.
 
 | Code | Severity | When | Hint |
 |---|---|---|---|
@@ -94,6 +95,7 @@ that reads the library's global marker). It never injects the library, requests 
 | `min-chrome-version` | warning | `minimum_chrome_version` missing or < 157 | "Add to manifest: `"minimum_chrome_version": "157"` (WebMCP needs Chrome ≥ 157)." |
 | `host-permission-not-granted` | error | the host is declared, but `permissions.contains` is false | "The permission is optional and the user has not granted it. Call `chrome.permissions.request` in response to a user gesture." |
 | `library-not-loaded` | error | the probe finds no global marker (`Symbol.for('webmcp-consumer.instance')`) in the tab | "The content script is not running in this tab, or it has not called `createWebMCP()`. Tabs opened before installation need a reload or manual injection." |
+| `content-script-too-early` | error | the library found no WebMCP in the tab (`api-disabled`, `browser-unsupported`), but the page itself has the native API | "A content script of this extension ran before Chrome read the page's origin-trial token. If any of them touches `document` that early, WebMCP stays hidden from the whole extension until the page reloads. Use `"run_at": "document_idle"` (or `document_end`) for every content script on this page, then reload the tab." |
 | `extension-reloaded` | error | Chrome: *"Extension context invalidated"* | "The extension was reloaded. Refresh the tab." |
 | `tab-closed` | error | Chrome: *"No tab with id"* | "The tab was closed (or the id is wrong). Stop using this tab id." |
 
@@ -126,7 +128,9 @@ Checks run cheapest first. Each adds a `WebMCPIssue`:
    scripts run (spike S9). It reads the global marker of the shared instance:
    - no marker → `library-not-loaded`;
    - another marker version → `protocol-mismatch` (from the `/rpc` table);
-   - the core `support` is unsupported → its issue (codes from the first table), as is;
+   - the core `support` is unsupported → its issue (codes from the first table), as is. For `api-disabled` and
+     `browser-unsupported`, a second read-only probe in the MAIN world checks whether the page has the native
+     `document.modelContext`; if so → `content-script-too-early` instead (S1);
    - `executeScript` rejects → `explainChromeError(err)`.
 7. Result: `{ ok, issues, url?, chromeVersion }`. `ok` is `false` when any issue has severity `error`;
    `chromeVersion` is the browser's major version (`0` when unknown).

@@ -19,7 +19,8 @@ permissions, messaging, UI and the model loop stay yours.
 ## Requirements
 
 - Chrome 157 or newer, with WebMCP turned on: `chrome://flags/#enable-webmcp-testing` (command line:
-  `--enable-features=WebMCP`), or a page with an origin-trial token.
+  `--enable-features=WebMCP`), or a page with an origin-trial token: your users then need no flag. Read
+  [when your content script may run](#when-your-content-script-may-run) first.
 - A secure context: `https://` or `localhost`.
 - TypeScript 5.0 or newer if you use the types. The package is ESM only, plus an IIFE build for `executeScript`.
 
@@ -86,6 +87,16 @@ const webmcp = WebMCPConsumer.createWebMCP();
 
 Copy `node_modules/webmcp-consumer/dist/webmcp-consumer.iife.js` into your extension, or bundle the ESM entry into
 your content script instead.
+
+### When your content script may run
+
+Keep `run_at` at its default, `document_idle`, or use `document_end`. This goes for **every** content script your
+extension runs on the page, not just the one with this library.
+
+Pages usually carry their origin-trial token in a `<meta>` tag. If one of your scripts touches `document` at
+`document_start`, before Chrome has read that tag, WebMCP stays hidden from all your content scripts until the page
+reloads. With the Chrome flag on, everything looks fine, so you may see this only when users report it. `diagnoseTab()`
+reports it as `content-script-too-early`.
 
 ### On demand with `chrome.scripting.executeScript`
 
@@ -245,6 +256,7 @@ Every issue is `{ code, severity, message, hint, docs?, cause? }`. The full cata
 | `no-receiver` | `/rpc` | Nothing serves the instance on the other side: no content script in the tab. |
 | `channel-timeout` | `/rpc` | The other side stopped answering. |
 | `channel-closed` | `/rpc` | The channel closed (navigation, tab closed, extension reloaded). |
+| `result-not-sent` | `/rpc` | The tool ran, but its result is too large for the channel (64 MiB for a `Port`). |
 | `protocol-mismatch` | `/rpc` | Different library versions on the two sides. Rebuild. |
 | `missing-host-permission` | `/extension` | No host permission for the tab's URL. |
 | `restricted-url` | `/extension` | Extensions cannot access this page (`chrome://`, the Web Store, the PDF viewer…). |
@@ -254,6 +266,7 @@ Every issue is `{ code, severity, message, hint, docs?, cause? }`. The full cata
 | `min-chrome-version` | `/extension` | `minimum_chrome_version` is missing or below 157. |
 | `host-permission-not-granted` | `/extension` | An optional host permission the user has not granted. |
 | `library-not-loaded` | `/extension` | The library is not running in the tab (e.g. the tab was open before install). |
+| `content-script-too-early` | `/extension` | The page has WebMCP, but a content script at `document_start` hid it from the extension. |
 | `extension-reloaded` | `/extension` | The extension was reloaded; refresh the tab. |
 | `tab-closed` | `/extension` | The tab is gone. |
 

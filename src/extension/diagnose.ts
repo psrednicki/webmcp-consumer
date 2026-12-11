@@ -36,6 +36,15 @@ function probe(keyName: string): ProbeResult {
   return { loaded: true, v: marker.v ?? null, support: marker.instance?.support ?? null };
 }
 
+/**
+ * Runs in the page's MAIN world: does the page itself have the native API? A page polyfill does not count: its
+ * functions are not native code. Self-contained, like {@link probe}.
+ */
+function pageHasWebMCP(): boolean {
+  const getTools = (document as { modelContext?: { getTools?: unknown } }).modelContext?.getTools;
+  return typeof getTools === 'function' && Function.prototype.toString.call(getTools).includes('[native code]');
+}
+
 function chromeMajor(): number {
   const data = (navigator as { userAgentData?: { brands?: { brand: string; version: string }[] } }).userAgentData;
   const brand = data?.brands?.find(({ brand }) => brand === 'Google Chrome' || brand === 'Chromium');
@@ -64,6 +73,23 @@ function isSupport(value: unknown): value is { supported: boolean; issue?: WebMC
   return (
     typeof value === 'object' && value !== null && typeof (value as { supported?: unknown }).supported === 'boolean'
   );
+}
+
+/**
+ * The library found no API: does the page have it? On an origin-trial page Chrome never adds `document.modelContext`
+ * to the extension's world if a content script touched `document` before the token was read (e2e on public demos).
+ */
+async function hiddenByEarlyScript(tabId: number): Promise<boolean> {
+  try {
+    const [frame] = await chrome.scripting.executeScript({
+      target: { tabId, frameIds: [0] },
+      world: 'MAIN',
+      func: pageHasWebMCP,
+    });
+    return frame?.result === true;
+  } catch {
+    return false;
+  }
 }
 
 /** The probe: is the library loaded in the tab, which marker version, and its `support`. */
@@ -95,7 +121,11 @@ async function probeTab(tabId: number, issues: WebMCPIssue[]): Promise<void> {
     return;
   }
   if (isSupport(outcome.support) && !outcome.support.supported && outcome.support.issue) {
-    issues.push(outcome.support.issue);
+    const { issue } = outcome.support;
+    const missing = issue.code === 'api-disabled' || issue.code === 'browser-unsupported';
+    issues.push(
+      missing && (await hiddenByEarlyScript(tabId)) ? createExtensionIssue('content-script-too-early') : issue,
+    );
   }
 }
 
@@ -108,13 +138,13 @@ function report(issues: WebMCPIssue[], chromeVersion: number, url?: string): Dia
 /**
  * Diagnoses why the library may not work in a tab, from the extension's side (service worker, side panel, popup).
  * Read-only: it uses `chrome.tabs.get`, `chrome.runtime.getManifest`, `chrome.extension.isAllowedFileSchemeAccess`,
- * `chrome.permissions.contains` and a probe with `chrome.scripting.executeScript({ func })` that only reads the
- * library's global marker in the tab. It never injects the library, changes permissions or sends messages.
+ * `chrome.permissions.contains` and probes with `chrome.scripting.executeScript({ func })` that only read the
+ * library's global marker in the tab and, when the library found no WebMCP, whether the page itself has it. It never injects the library, changes permissions or sends messages.
  *
  * Checks run cheapest first: tab URL (`missing-host-permission` when the extension cannot read it), `restricted-url`,
  * `file-access-disabled`, the manifest (`missing-permission`, `missing-host-permission`,
  * `content-script-not-matching`, `min-chrome-version`), granted permissions (`host-permission-not-granted`), then the
- * probe (`library-not-loaded`, the core `support` issue, `protocol-mismatch`). The probe runs only when nothing
+ * probe (`library-not-loaded`, the core `support` issue, `content-script-too-early`, `protocol-mismatch`). The probe runs only when nothing
  * before it is an error, the extension has the `scripting` permission and a host permission (or `activeTab`) for
  * the tab. A host reached only by a content script gives a `missing-host-permission` warning: the content script
  * works, but the probe cannot run. A closed tab gives `tab-closed`.

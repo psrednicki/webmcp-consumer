@@ -297,6 +297,61 @@ describe('diagnoseTab', () => {
     expect(report.ok).toBe(false);
   });
 
+  describe('WebMCP missing in the extension world', () => {
+    const missing = (code: string) => ({
+      loaded: true,
+      v: 1,
+      support: { supported: false, issue: { code, severity: 'error', message: 'm', hint: 'h' } },
+    });
+
+    it.each(['api-disabled', 'browser-unsupported'])(
+      '%s, but the page has it → content-script-too-early',
+      async (c) => {
+        const chrome = installFakeChrome({ probe: missing(c), page: true });
+        const report = await diagnoseTab(1);
+        expect(codes(report)).toEqual(['content-script-too-early']);
+        expect(report.ok).toBe(false);
+        expect(report.issues[0]?.hint).toContain('"run_at": "document_idle"');
+        expect(chrome.scripting?.executeScript).toHaveBeenLastCalledWith(
+          expect.objectContaining({ world: 'MAIN', target: { tabId: 1, frameIds: [0] } }),
+        );
+      },
+    );
+
+    it('missing in the page too, or the page cannot be probed → the core issue', async () => {
+      installFakeChrome({ probe: missing('api-disabled'), page: false });
+      expect(codes(await diagnoseTab(1))).toEqual(['api-disabled']);
+      installFakeChrome({ probe: missing('api-disabled'), page: new Error('blocked') });
+      expect(codes(await diagnoseTab(1))).toEqual(['api-disabled']);
+    });
+
+    it('other support issues and a healthy library do not probe the page', async () => {
+      const policy = installFakeChrome({ probe: missing('permissions-policy'), page: true });
+      expect(codes(await diagnoseTab(1))).toEqual(['permissions-policy']);
+      expect(policy.scripting?.executeScript).toHaveBeenCalledTimes(1);
+      const healthy = installFakeChrome({ page: true });
+      expect(codes(await diagnoseTab(1))).toEqual([]);
+      expect(healthy.scripting?.executeScript).toHaveBeenCalledTimes(1);
+    });
+
+    it('the page probe accepts only the native API, not a polyfill', async () => {
+      const chrome = installFakeChrome({ probe: missing('api-disabled') });
+      await diagnoseTab(1);
+      const injection = chrome.scripting?.executeScript.mock.calls[1]?.[0] as unknown as { func: () => boolean };
+      const set = (value: unknown) =>
+        Object.defineProperty(document, 'modelContext', { value, configurable: true, writable: true });
+      try {
+        expect(injection.func()).toBe(false);
+        set({ getTools: () => [] });
+        expect(injection.func()).toBe(false);
+        set({ getTools: Array.prototype.slice });
+        expect(injection.func()).toBe(true);
+      } finally {
+        Reflect.deleteProperty(document, 'modelContext');
+      }
+    });
+  });
+
   it('a failing probe is explained', async () => {
     installFakeChrome({ probe: new Error('No tab with id: 1') });
     expect(codes(await diagnoseTab(1))).toEqual(['tab-closed']);
