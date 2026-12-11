@@ -211,6 +211,9 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
       case 'result':
         calls.get(msg.callId)?.settle(msg.result);
         return;
+      case 'result-failed':
+        calls.get(msg.callId)?.settle(resultOf({ ...createRpcIssue('result-not-sent'), cause: msg.cause }));
+        return;
       case 'disconnect':
         end('channel-closed', 'The other side stopped serving.');
         return;

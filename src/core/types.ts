@@ -60,6 +60,7 @@ export type IssueCode =
   | 'channel-timeout'
   | 'channel-closed'
   | 'protocol-mismatch'
+  | 'result-not-sent'
   // /extension
   | 'missing-host-permission'
   | 'restricted-url'
@@ -69,6 +70,7 @@ export type IssueCode =
   | 'min-chrome-version'
   | 'host-permission-not-granted'
   | 'library-not-loaded'
+  | 'content-script-too-early'
   | 'extension-reloaded'
   | 'tab-closed';
 
@@ -180,9 +182,9 @@ export type ToolsChangeEvent = {
  */
 export type ExecuteOptions = {
   /** Milliseconds from the call until `timeout`. Default 60 000; `Infinity` disables the limit. */
-  timeoutMs?: number;
+  timeoutMs?: number | undefined;
   /** Aborting it cancels the call (`cancelled`). */
-  signal?: AbortSignal;
+  signal?: AbortSignal | undefined;
 };
 
 /**
@@ -242,13 +244,13 @@ export type ActivityEvent = { type: 'activated' | 'cancelled'; toolName: string 
  */
 export type CreateWebMCPOptions = {
   /** `'all'` (default): every tool `getTools()` returns; `'local'`: only tools of this frame. */
-  scope?: 'all' | 'local';
+  scope?: 'all' | 'local' | undefined;
   /** Origins of cross-origin frames whose tools to include (they must also opt in). */
-  fromOrigins?: string[];
+  fromOrigins?: string[] | undefined;
   /** Coalesces `toolchange` bursts. Default 100 ms. */
-  debounceMs?: number;
+  debounceMs?: number | undefined;
   /** Logs each issue once to the console, with its hint. Default `false`. */
-  debug?: boolean;
+  debug?: boolean | undefined;
 };
 
 /**

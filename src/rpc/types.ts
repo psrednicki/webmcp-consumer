@@ -77,7 +77,7 @@ export type RemoteWebMCPOptions = {
    * (`no-receiver`), to the tool list after that (`channel-timeout`), and to a result after the call's own
    * `timeoutMs` has passed (`channel-timeout`).
    */
-  channelTimeoutMs?: number;
+  channelTimeoutMs?: number | undefined;
 };
 
 /** Fields of every protocol message. */
@@ -93,7 +93,8 @@ type Envelope = {
  * Clients do not need to build or read these; the type documents what crosses the channel.
  *
  * - remote → page: `connect`, `execute` (`timeoutMs: null` = no limit), `cancel`, `disconnect`;
- * - page → remote: `connected`, `ready`, `tools`, `issue`, `activity`, `result`, `disconnect`, `mismatch`.
+ * - page → remote: `connected`, `ready`, `tools`, `issue`, `activity`, `result`, `result-failed` (the result
+ *   could not be sent), `disconnect`, `mismatch`.
  *
  * @example
  * ```ts
@@ -121,5 +122,6 @@ export type RpcMessage = Envelope &
     | { type: 'issue'; issue: WebMCPIssue; support: Support; issues: WebMCPIssue[] }
     | { type: 'activity'; event: ActivityEvent }
     | { type: 'result'; callId: number; result: ToolResult<JsonValue> }
+    | { type: 'result-failed'; callId: number; cause: { name: string; message: string } }
     | { type: 'mismatch' }
   );

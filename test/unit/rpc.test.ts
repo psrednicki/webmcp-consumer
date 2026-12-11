@@ -420,6 +420,40 @@ describe('exposeWebMCP', () => {
     await vi.waitFor(() => expect(pageAborts).toBe(1));
   });
 
+  it('a result the channel refuses → result-not-sent at once', async () => {
+    const big = connect();
+    const off = exposeWebMCP(webmcp, {
+      ...big.page,
+      // What a chrome.runtime.Port does with a message over 64 MiB: it throws, and the Port stays open.
+      send(msg) {
+        const { type, result } = msg as { type: string; result?: { status: string; raw?: string } };
+        if (type === 'result' && result?.raw?.includes('huge')) {
+          throw new Error('Message exceeded maximum allowed size of 64MiB.');
+        }
+        big.page.send(msg);
+      },
+    });
+    const other = createRemoteWebMCP(big.remote);
+    await expect(other.execute('echo', { a: 'huge' }).result).resolves.toEqual({
+      status: 'error',
+      error: {
+        code: 'result-not-sent',
+        severity: 'error',
+        message: RPC_ISSUES['result-not-sent'].message,
+        hint: RPC_ISSUES['result-not-sent'].hint,
+        docs: expect.any(String),
+        cause: { name: 'Error', message: 'Message exceeded maximum allowed size of 64MiB.' },
+        retriable: false,
+      },
+    });
+    // Only that call fails: the channel still works.
+    await expect(other.execute('echo', { a: 'small' }).result).resolves.toMatchObject({ status: 'success' });
+    expect(other.support).toEqual({ supported: true });
+    other.destroy();
+    off();
+    big.close();
+  });
+
   it('keeps working when send throws', async () => {
     const off = exposeWebMCP(webmcp, {
       send: () => {

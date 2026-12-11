@@ -22,7 +22,7 @@ describe('rpc entry', () => {
     expectTypeOf(rpc.createRemoteWebMCP).toBeCallableWith(channel);
     expectTypeOf(rpc.createRemoteWebMCP).toBeCallableWith(channel, { channelTimeoutMs: 1000 });
     expectTypeOf(rpc.createRemoteWebMCP).returns.toEqualTypeOf<RemoteWebMCPConsumer>();
-    expectTypeOf<RemoteWebMCPOptions>().toEqualTypeOf<{ channelTimeoutMs?: number }>();
+    expectTypeOf<RemoteWebMCPOptions>().toEqualTypeOf<{ channelTimeoutMs?: number | undefined }>();
   });
 });
 

@@ -206,7 +206,8 @@ and `v: 1`, and is discriminated by `type`.
 - Remote → page: `connect`, `execute` (`callId`, `idOrName`, `input`, `timeoutMs`: what is left of the caller's
   timeout, `null` for none), `cancel`, `disconnect` (the remote was destroyed).
 - Page → remote: `connected` (at once), `ready` (snapshots, after the core's `ready`; also sent unasked when
-  `exposeWebMCP` starts, for a remote that connected first), `tools`, `issue`, `activity`, `result`, `disconnect`
+  `exposeWebMCP` starts, for a remote that connected first), `tools`, `issue`, `activity`, `result`, `result-failed` (the
+  channel refused the result), `disconnect`
   (`stop()` was called), `mismatch`.
 - Timing (`channelTimeoutMs`, default 5 000): no `connected` → `no-receiver`; `connected` but no `ready` →
   `channel-timeout`; both resolve `ready` with `support.supported === false`, and a late `ready` still fills the

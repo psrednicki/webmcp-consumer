@@ -95,7 +95,10 @@ describe('WebMCPConsumer', () => {
     expectTypeOf(webmcp.execute('add')).toEqualTypeOf<ToolCall<unknown>>();
     // @ts-expect-error primitives are not tool input
     webmcp.execute('add', 'text');
-    expectTypeOf<ExecuteOptions>().toEqualTypeOf<{ timeoutMs?: number; signal?: AbortSignal }>();
+    expectTypeOf<ExecuteOptions>().toEqualTypeOf<{
+      timeoutMs?: number | undefined;
+      signal?: AbortSignal | undefined;
+    }>();
   });
 
   test('ToolCall exposes a result promise and cancel()', () => {
@@ -117,6 +120,9 @@ describe('WebMCPConsumer', () => {
   });
 
   test('options', () => {
+    // Explicit `undefined` is fine under `exactOptionalPropertyTypes`: callers pass optional values through.
+    const unset = { scope: undefined, fromOrigins: undefined, debounceMs: undefined, debug: undefined };
+    expectTypeOf(core.createWebMCP).toBeCallableWith(unset);
     expectTypeOf<CreateWebMCPOptions['scope']>().toEqualTypeOf<'all' | 'local' | undefined>();
     // @ts-expect-error unknown scope
     core.createWebMCP({ scope: 'frame' });

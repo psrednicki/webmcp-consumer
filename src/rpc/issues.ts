@@ -8,7 +8,7 @@ import type { IssueCode, ToolResult, WebMCPIssue } from '../core/types';
 /** A code `/rpc` raises. */
 export type RpcIssueCode = Extract<
   IssueCode,
-  'no-receiver' | 'channel-timeout' | 'channel-closed' | 'protocol-mismatch'
+  'no-receiver' | 'channel-timeout' | 'channel-closed' | 'protocol-mismatch' | 'result-not-sent'
 >;
 
 /** Hints for every code `/rpc` raises. */
@@ -39,6 +39,14 @@ export const RPC_ISSUES: Readonly<Record<RpcIssueCode, IssueSpec>> = {
     severity: 'error',
     message: 'The two sides of the channel speak different protocol versions.',
     hint: 'Different library versions in the content script and the panel. Rebuild the extension.',
+    retriable: false,
+  },
+  'result-not-sent': {
+    severity: 'error',
+    message: 'The tool ran, but its result could not be sent over the channel.',
+    hint:
+      'The result is probably too large: Chrome limits an extension message to 64 MiB. The tool has run, so check ' +
+      'before retrying. Ask it for less data, or use the result in the content script.',
     retriable: false,
   },
 };

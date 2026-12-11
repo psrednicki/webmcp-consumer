@@ -17,7 +17,7 @@ import { type Channel, createRemoteWebMCP, exposeWebMCP, type RemoteWebMCPConsum
 
 const options: CreateWebMCPOptions = { scope: 'local', fromOrigins: ['https://widget.example'], debounceMs: 50 };
 
-export async function core(): Promise<number | undefined> {
+export async function core(timeoutMs?: number): Promise<number | undefined> {
   const webmcp: WebMCPConsumer = createWebMCP(options);
   await webmcp.ready;
   if (!webmcp.support.supported) {
@@ -34,7 +34,11 @@ export async function core(): Promise<number | undefined> {
   const title: string | undefined = webmcp.getNativeTool(tool?.id ?? '')?.title;
   console.log(title);
 
-  const { result, cancel } = webmcp.execute<{ sum: number }>('add', { a: 1, b: [2, null] }, { timeoutMs: 1_000 });
+  const { result, cancel } = webmcp.execute<{ sum: number }>(
+    'add',
+    { a: 1, b: [2, null] },
+    { timeoutMs, signal: undefined },
+  );
   setTimeout(cancel, 500);
   // @ts-expect-error primitives are not tool input
   webmcp.execute('add', 'text');

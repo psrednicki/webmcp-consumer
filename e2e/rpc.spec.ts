@@ -45,6 +45,31 @@ test('lists and executes tools over a Port', async ({ launchWithExtension }) => 
   expect(out.timedOut).toMatchObject({ status: 'error', error: { code: 'timeout' } });
 });
 
+test('a result over the 64 MiB message limit → result-not-sent, and the Port keeps working', async ({
+  launchWithExtension,
+}) => {
+  const { context, serviceWorker } = await launchWithExtension({ path: await prepareCoreExtension() });
+  const page = await context.newPage();
+  const url = `${ORIGIN}/imperative.html`;
+  await page.goto(url);
+  await pageReady(page);
+
+  const out = await serviceWorker.evaluate(async (url) => {
+    const { remote, issues } = await e2e.remote(url);
+    const tooBig = await remote.execute('result_of', { kind: 'big-64mb' }).result;
+    const next = await remote.execute('add', { a: 2, b: 3 }).result;
+    remote.destroy();
+    return { tooBig, next, issues };
+  }, url);
+
+  expect(out.tooBig).toMatchObject({
+    status: 'error',
+    error: { code: 'result-not-sent', retriable: false, cause: { message: expect.stringContaining('64') } },
+  });
+  expect(out.next).toMatchObject({ status: 'success' });
+  expect(out.issues).toEqual([]);
+});
+
 test('a tool that navigates its own document: navigated arrives before channel-closed (S12)', async ({
   launchWithExtension,
 }) => {
