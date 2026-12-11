@@ -1,0 +1,330 @@
+/**
+ * `createRemoteWebMCP()`: the consumer API over a channel to a page that runs {@link exposeWebMCP}.
+ */
+import { DEFAULT_TIMEOUT_MS } from '../core/execute';
+import { errorResult } from '../core/issues';
+import { emit, subscribe } from '../core/listeners';
+import type {
+  ActivityEvent,
+  ExecuteOptions,
+  JsonObject,
+  JsonValue,
+  Support,
+  ToolCall,
+  ToolDescriptor,
+  ToolResult,
+  ToolsChangeEvent,
+  WebMCPIssue,
+} from '../core/types';
+import { createRpcIssue, type RpcIssueCode, resultOf } from './issues';
+import { classify, message, type RpcBody } from './protocol';
+import type { Channel, RemoteWebMCPConsumer, RemoteWebMCPOptions, RpcMessage } from './types';
+
+/** Default `channelTimeoutMs`. */
+export const DEFAULT_CHANNEL_TIMEOUT_MS = 5_000;
+
+/** Descriptors are frozen, as in the core: a client that edits one must copy it first. */
+function deepFreeze<T>(value: T): T {
+  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) deepFreeze(child);
+  }
+  return value;
+}
+
+type RemoteCall = {
+  settle(result: ToolResult): void;
+  /** Sends the call once the other side has answered `ready`. */
+  start(): void;
+};
+
+/**
+ * Creates a consumer that talks to {@link exposeWebMCP} on the other side of a channel, e.g. in an extension's
+ * side panel or service worker. Same API as the core, without `getNativeTool`.
+ *
+ * `ready` resolves once the other side sent its tool list, or with `support.supported === false` and the issue
+ * `no-receiver` (nothing answered) or `channel-timeout` (it answered, but sent no list) after `channelTimeoutMs`.
+ * It never rejects. When the channel closes, calls in flight end with `channel-closed`.
+ *
+ * @example
+ * ```ts
+ * // side panel
+ * import { createRemoteWebMCP } from 'webmcp-consumer/rpc';
+ *
+ * const port = chrome.tabs.connect(tabId);
+ * const remote = createRemoteWebMCP({
+ *   send: (msg) => port.postMessage(msg),
+ *   onMessage(cb) {
+ *     port.onMessage.addListener(cb);
+ *     return () => port.onMessage.removeListener(cb);
+ *   },
+ *   onClose(cb) {
+ *     const listener = () => cb();
+ *     port.onDisconnect.addListener(listener);
+ *     return () => port.onDisconnect.removeListener(listener);
+ *   },
+ * });
+ * await remote.ready;
+ * if (!remote.support.supported) console.warn(remote.support.issue.hint);
+ * const result = await remote.execute('search', { query: 'shoes' }).result;
+ * ```
+ */
+export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOptions = {}): RemoteWebMCPConsumer {
+  const channelTimeoutMs =
+    typeof options.channelTimeoutMs === 'number' && options.channelTimeoutMs >= 0
+      ? options.channelTimeoutMs
+      : DEFAULT_CHANNEL_TIMEOUT_MS;
+
+  let support: Support = { supported: true };
+  let issues: WebMCPIssue[] = [];
+  let tools: ToolDescriptor[] = [];
+  const toolListeners = new Set<(event: ToolsChangeEvent) => void>();
+  const issueListeners = new Set<(issue: WebMCPIssue) => void>();
+  const activityListeners = new Set<(event: ActivityEvent) => void>();
+  const calls = new Map<number, RemoteCall>();
+  /** Calls made before `ready`, sent once it arrives. */
+  const waiting = new Set<RemoteCall>();
+  let nextCallId = 1;
+
+  let connected = false;
+  let gotReady = false;
+  let isReady = false;
+  /** The issue that ended the channel (closed, protocol mismatch), or `cancelled` after `destroy()`. */
+  let ended: WebMCPIssue | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let resolveReady!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    resolveReady = resolve;
+  });
+
+  const send = (body: RpcBody): boolean => {
+    try {
+      channel.send(message(body));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const markReady = (): void => {
+    if (isReady) return;
+    isReady = true;
+    clearTimeout(timer);
+    resolveReady();
+  };
+
+  /** Makes the channel unusable: support, issues, calls in flight and waiting calls all report `issue`. */
+  const fail = (issue: WebMCPIssue): void => {
+    support = { supported: false, issue };
+    if (!issues.some((i) => i.code === issue.code)) issues = [...issues, issue];
+    const pending = [...calls.values(), ...waiting];
+    calls.clear();
+    waiting.clear();
+    for (const call of pending) call.settle(resultOf(issue));
+    markReady();
+    emit(issueListeners, issue);
+  };
+
+  const end = (code: RpcIssueCode, text?: string): void => {
+    if (ended) return;
+    const issue = createRpcIssue(code, text);
+    ended = issue;
+    clearTimeout(timer);
+    for (const off of offs) off();
+    fail(issue);
+  };
+
+  // No answer at all: nothing runs on the other side. An answer but no list: the other side is stuck.
+  const onTimeout = (): void => {
+    if (ended || gotReady) return;
+    if (connected) {
+      fail(createRpcIssue('channel-timeout', `The other side sent no tool list within ${channelTimeoutMs} ms.`));
+    } else {
+      fail(createRpcIssue('no-receiver', `Nothing answered within ${channelTimeoutMs} ms.`));
+    }
+  };
+  const armTimer = (): void => {
+    clearTimeout(timer);
+    timer = setTimeout(onTimeout, channelTimeoutMs);
+  };
+
+  const onMessage = (raw: unknown): void => {
+    if (ended) return;
+    const incoming = classify(raw);
+    if (incoming.kind === 'foreign') return;
+    if (incoming.kind === 'mismatch') {
+      end('protocol-mismatch', 'The other side sent a message of another protocol version.');
+      return;
+    }
+    const msg: RpcMessage = incoming.msg;
+    switch (msg.type) {
+      case 'connected':
+        if (!connected && !gotReady) {
+          connected = true;
+          if (!isReady) armTimer();
+        }
+        return;
+      case 'ready': {
+        connected = true;
+        gotReady = true;
+        support = msg.support;
+        issues = [...msg.issues];
+        tools = deepFreeze([...msg.tools]);
+        markReady();
+        const pending = [...waiting];
+        waiting.clear();
+        for (const call of pending) call.start();
+        return;
+      }
+      case 'tools':
+        tools = deepFreeze([...msg.event.tools]);
+        issues = [...msg.issues];
+        emit(toolListeners, deepFreeze({ ...msg.event, tools }));
+        return;
+      case 'issue':
+        support = msg.support;
+        issues = [...msg.issues];
+        emit(issueListeners, msg.issue);
+        return;
+      case 'activity':
+        emit(activityListeners, msg.event);
+        return;
+      case 'result':
+        calls.get(msg.callId)?.settle(msg.result);
+        return;
+      case 'disconnect':
+        end('channel-closed', 'The other side stopped serving.');
+        return;
+      case 'mismatch':
+        end('protocol-mismatch', 'The other side does not speak protocol version 1.');
+        return;
+      default:
+        return;
+    }
+  };
+
+  // A channel that closes before any answer (e.g. a Port to a tab without the content script) has no receiver.
+  const onClose = (): void =>
+    connected || gotReady
+      ? end('channel-closed')
+      : end('no-receiver', 'The channel closed before the other side answered.');
+
+  const offs: (() => void)[] = [channel.onMessage(onMessage)];
+  const offClose = channel.onClose?.(onClose);
+  if (offClose) offs.push(offClose);
+
+  armTimer();
+  if (!send({ type: 'connect' })) end('no-receiver', 'The channel refused the first message.');
+
+  const execute = <T>(
+    idOrName: string,
+    input?: JsonObject | JsonValue[],
+    executeOptions: ExecuteOptions = {},
+  ): ToolCall<T> => {
+    const startedAt = Date.now();
+    const timeoutMs = Number.isNaN(executeOptions.timeoutMs)
+      ? DEFAULT_TIMEOUT_MS
+      : (executeOptions.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+    const { signal } = executeOptions;
+    let callId: number | undefined;
+    let done = false;
+    let backstop: ReturnType<typeof setTimeout> | undefined;
+    let resolveResult!: (result: ToolResult<T>) => void;
+    const result = new Promise<ToolResult<T>>((resolve) => {
+      resolveResult = resolve;
+    });
+
+    const settle = (outcome: ToolResult): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(backstop);
+      signal?.removeEventListener('abort', onSignal);
+      waiting.delete(call);
+      if (callId !== undefined) calls.delete(callId);
+      resolveResult(outcome as ToolResult<T>);
+    };
+    const cancel = (): void => {
+      if (done) return;
+      const id = callId;
+      settle(errorResult('cancelled'));
+      if (id !== undefined && !ended) send({ type: 'cancel', callId: id });
+    };
+    const onSignal = (): void => cancel();
+
+    const start = (): void => {
+      if (done) return;
+      if (!support.supported) {
+        settle(resultOf(support.issue));
+        return;
+      }
+      const id = nextCallId++;
+      callId = id;
+      calls.set(id, call);
+      // The timeout counts from the call (P22): the page side gets what is left of it.
+      const remaining = Number.isFinite(timeoutMs) ? Math.max(0, timeoutMs - (Date.now() - startedAt)) : null;
+      const body: RpcBody = { type: 'execute', callId: id, idOrName, timeoutMs: remaining };
+      if (input !== undefined) body.input = input;
+      if (!send(body)) {
+        end('channel-closed', 'The channel refused the call.');
+        return;
+      }
+      if (remaining !== null) {
+        backstop = setTimeout(
+          () =>
+            settle(
+              resultOf(
+                createRpcIssue('channel-timeout', `No result arrived within ${channelTimeoutMs} ms after the timeout.`),
+              ),
+            ),
+          remaining + channelTimeoutMs,
+        );
+      }
+    };
+    const call: RemoteCall = { settle, start };
+
+    if (signal?.aborted) {
+      cancel();
+    } else if (ended) {
+      settle(ended.code === 'cancelled' ? errorResult('cancelled', { message: ended.message }) : resultOf(ended));
+    } else {
+      signal?.addEventListener('abort', onSignal, { once: true });
+      // After a failed connect (`ready` resolved without a list), `start` reports the support issue.
+      if (isReady) start();
+      else waiting.add(call);
+    }
+    return { result, cancel };
+  };
+
+  return {
+    get support() {
+      return support;
+    },
+    get issues() {
+      return [...issues];
+    },
+    ready,
+    get tools() {
+      return tools;
+    },
+    onToolsChange: (listener) => subscribe(toolListeners, listener),
+    onIssue: (listener) => subscribe(issueListeners, listener),
+    onActivity: (listener) => subscribe(activityListeners, listener),
+    execute,
+    destroy() {
+      if (ended) return;
+      ended = { ...errorResult('cancelled', { message: 'The remote instance was destroyed.' }).error };
+      clearTimeout(timer);
+      for (const off of offs) off();
+      const pending = [...calls.values(), ...waiting];
+      calls.clear();
+      waiting.clear();
+      for (const call of pending)
+        call.settle(errorResult('cancelled', { message: 'The remote instance was destroyed.' }));
+      send({ type: 'disconnect' });
+      markReady();
+      toolListeners.clear();
+      issueListeners.clear();
+      activityListeners.clear();
+    },
+  };
+}

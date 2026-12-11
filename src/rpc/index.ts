@@ -1,7 +1,9 @@
 /**
- * Optional `/rpc` entry: `exposeWebMCP()` and `createRemoteWebMCP()` over a client-supplied channel.
- * Implemented in step 4 of the plan.
+ * Optional `/rpc` entry: `exposeWebMCP()` on the page side and `createRemoteWebMCP()` on the other side of a
+ * client-supplied channel (e.g. a `chrome.runtime.Port`). No `chrome.*` inside.
  *
  * @packageDocumentation
  */
-export {};
+export { exposeWebMCP } from './expose';
+export { createRemoteWebMCP } from './remote';
+export type { Channel, RemoteWebMCPConsumer, RemoteWebMCPOptions, RpcMessage } from './types';
