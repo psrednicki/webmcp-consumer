@@ -1,0 +1,71 @@
+{
+  "name": "webmcp-consumer",
+  "version": "0.0.0",
+  "description": "Consume WebMCP tools exposed by a web page: detect, list, track changes and execute with actionable errors.",
+  "keywords": [
+    "webmcp",
+    "modelcontext",
+    "mcp",
+    "ai-agent",
+    "chrome-extension",
+    "tools"
+  ],
+  "license": "MIT",
+  "author": "Patryk Średnicki",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/psrednicki/webmcp-consumer.git"
+  },
+  "homepage": "https://github.com/psrednicki/webmcp-consumer#readme",
+  "bugs": "https://github.com/psrednicki/webmcp-consumer/issues",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./rpc": {
+      "types": "./dist/rpc/index.d.ts",
+      "import": "./dist/rpc/index.js"
+    },
+    "./extension": {
+      "types": "./dist/extension/index.d.ts",
+      "import": "./dist/extension/index.js"
+    },
+    "./iife": "./dist/webmcp-consumer.iife.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "test": "vitest run",
+    "test:types": "vitest run --typecheck.only",
+    "test:e2e": "playwright test",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.extension.json --noEmit",
+    "check:pkg": "attw --pack . --profile esm-only --exclude-entrypoints ./iife && publint",
+    "changeset": "changeset"
+  },
+  "packageManager": "pnpm@12.29.0",
+  "dependencies": {
+    "webmcp-types": "~0.2.1"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.5",
+    "@biomejs/biome": "^2.6.10",
+    "@changesets/cli": "^3.1.0",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@types/chrome": "^0.3.10",
+    "happy-dom": "^21.0.4",
+    "lefthook": "^2.3.2",
+    "publint": "^0.3.25",
+    "tsdown": "^0.23.10",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
