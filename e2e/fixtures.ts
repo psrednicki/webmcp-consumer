@@ -33,8 +33,8 @@ export type ExtensionSession = {
 type Fixtures = {
   /** Launches an extra Chrome for Testing of this project with custom flags (closed after the test). */
   launchChrome: (options?: { flag?: boolean; args?: string[] }) => Promise<Browser>;
-  /** Launches a persistent context with the spike extension loaded (closed after the test). */
-  launchWithExtension: (options?: { flag?: boolean; args?: string[] }) => Promise<ExtensionSession>;
+  /** Launches a persistent context with an extension loaded, by default the spike extension (closed after the test). */
+  launchWithExtension: (options?: { flag?: boolean; args?: string[]; path?: string }) => Promise<ExtensionSession>;
 };
 
 export const test = base.extend<Fixtures & CftOptions>({
@@ -56,14 +56,14 @@ export const test = base.extend<Fixtures & CftOptions>({
 
   launchWithExtension: async ({ cft }, use) => {
     const contexts: BrowserContext[] = [];
-    await use(async ({ flag = true, args = [] } = {}) => {
+    await use(async ({ flag = true, args = [], path = EXTENSION_PATH } = {}) => {
       const context = await chromium.launchPersistentContext('', {
         executablePath: cft.executablePath,
         headless: true,
         args: [
           ...(flag ? [ENABLE_WEBMCP] : []),
-          `--disable-extensions-except=${EXTENSION_PATH}`,
-          `--load-extension=${EXTENSION_PATH}`,
+          `--disable-extensions-except=${path}`,
+          `--load-extension=${path}`,
           ...args,
         ],
       });
