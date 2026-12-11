@@ -5,4 +5,14 @@ describe('package entries', () => {
     await expect(import('../../src/index')).resolves.toBeTypeOf('object');
     await expect(import('../../src/rpc/index')).resolves.toBeTypeOf('object');
   });
+
+  it('the IIFE holds the core and exposeWebMCP, not the remote side', async () => {
+    const iife = await import('../../src/iife');
+    expect(Object.keys(iife).sort()).toEqual(['createWebMCP', 'exposeWebMCP']);
+  });
+
+  it('/rpc exports exposeWebMCP and createRemoteWebMCP', async () => {
+    const rpc = await import('../../src/rpc/index');
+    expect(Object.keys(rpc).sort()).toEqual(['createRemoteWebMCP', 'exposeWebMCP']);
+  });
 });

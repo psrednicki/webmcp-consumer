@@ -1,0 +1,398 @@
+// `/rpc` with two ends connected by a MessageChannel, the page end running the core on the fake modelContext.
+// Real timers: MessagePort delivery is a macrotask that fake timers do not drive.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { WebMCPConsumer } from '../../src/index';
+import { createWebMCP } from '../../src/index';
+import { type Channel, createRemoteWebMCP, exposeWebMCP, type RemoteWebMCPConsumer } from '../../src/rpc/index';
+import { RPC_ISSUES } from '../../src/rpc/issues';
+import { type FakeModelContext, installFake, uninstallFake } from './fake';
+
+/** A pair of channels over a MessageChannel. `close()` closes it like a Port: messages sent before arrive first. */
+function connect(): { page: Channel; remote: Channel; close(): void; sent: unknown[]; received: unknown[] } {
+  const { port1, port2 } = new MessageChannel();
+  const closers = { page: new Set<() => void>(), remote: new Set<() => void>() };
+  const sent: unknown[] = [];
+  const received: unknown[] = [];
+  let closed = false;
+  const CLOSE = '__close__';
+  const make = (port: MessagePort, side: 'page' | 'remote', log: unknown[]): Channel => ({
+    send(msg) {
+      if (closed) throw new Error('Attempting to use a disconnected port object');
+      log.push(msg);
+      port.postMessage(msg);
+    },
+    onMessage(cb) {
+      const listener = (e: MessageEvent): void => {
+        if (e.data === CLOSE) {
+          for (const close of [...closers[side]]) close();
+          port.close();
+        } else cb(e.data);
+      };
+      port.addEventListener('message', listener);
+      port.start();
+      return () => port.removeEventListener('message', listener);
+    },
+    onClose(cb) {
+      closers[side].add(cb);
+      return () => closers[side].delete(cb);
+    },
+  });
+  return {
+    page: make(port1, 'page', sent),
+    remote: make(port2, 'remote', received),
+    sent,
+    received,
+    close() {
+      if (closed) return;
+      port1.postMessage(CLOSE);
+      closed = true;
+      for (const close of [...closers.page]) close();
+    },
+  };
+}
+
+/** A channel whose other end is driven by the test. */
+function manual(): { channel: Channel; deliver(msg: unknown): void; sent: unknown[] } {
+  const listeners = new Set<(msg: unknown) => void>();
+  const sent: unknown[] = [];
+  return {
+    channel: {
+      send: (msg) => sent.push(msg),
+      onMessage(cb) {
+        listeners.add(cb);
+        return () => listeners.delete(cb);
+      },
+    },
+    deliver: (msg) => {
+      for (const cb of [...listeners]) cb(msg);
+    },
+    sent,
+  };
+}
+
+const tick = (ms = 0): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+function never(signal: AbortSignal): Promise<never> {
+  return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+}
+
+let fake: FakeModelContext;
+let webmcp: WebMCPConsumer;
+let link: ReturnType<typeof connect>;
+let remote: RemoteWebMCPConsumer;
+let stop: () => void;
+let pageAborts: number;
+
+beforeEach(() => {
+  pageAborts = 0;
+  fake = installFake(160);
+  fake.register({ name: 'echo', description: 'Echo', execute: (input) => input });
+  fake.register({
+    name: 'slow',
+    description: 'Never returns',
+    execute: (_input, { signal }) => {
+      signal.addEventListener('abort', () => pageAborts++);
+      return never(signal);
+    },
+  });
+  webmcp = createWebMCP({ debounceMs: 5 });
+  link = connect();
+  stop = exposeWebMCP(webmcp, link.page);
+  remote = createRemoteWebMCP(link.remote, { channelTimeoutMs: 200 });
+});
+
+afterEach(() => {
+  remote.destroy();
+  stop();
+  link.close();
+  webmcp.destroy();
+  uninstallFake();
+});
+
+describe('createRemoteWebMCP over exposeWebMCP', () => {
+  it('fills support, issues and tools once ready resolves', async () => {
+    expect(remote.tools).toEqual([]);
+    await remote.ready;
+    expect(remote.support).toEqual({ supported: true });
+    expect(remote.issues).toEqual([]);
+    expect(remote.tools).toEqual(webmcp.tools);
+    expect(remote.tools.map((t) => t.id)).toEqual(['0:echo:1', '0:slow:1']);
+    expect(Object.isFrozen(remote.tools[0])).toBe(true);
+    expect('getNativeTool' in remote).toBe(false);
+  });
+
+  it('sends only plain JSON messages with the v1 envelope', async () => {
+    await remote.ready;
+    await remote.execute('echo', { a: 1 }).result;
+    for (const msg of [...link.sent, ...link.received]) {
+      expect(msg).toMatchObject({ ns: 'webmcp-consumer', v: 1, type: expect.any(String) });
+      expect(JSON.parse(JSON.stringify(msg))).toEqual(msg);
+    }
+    expect(link.received.map((m) => (m as { type: string }).type)).toEqual(['connect', 'execute']);
+  });
+
+  it('executes by name and by id', async () => {
+    await expect(remote.execute('echo', { q: 'shoes' }).result).resolves.toEqual({
+      status: 'success',
+      data: { q: 'shoes' },
+      raw: '{"q":"shoes"}',
+    });
+    await expect(remote.execute('0:echo:1', [1, 2]).result).resolves.toMatchObject({ data: [1, 2] });
+    await expect(remote.execute('nope').result).resolves.toMatchObject({ error: { code: 'not-found' } });
+  });
+
+  it('waits for ready before sending a call', async () => {
+    const result = await remote.execute('echo', {}).result;
+    expect(result.status).toBe('success');
+  });
+
+  it('forwards tool changes and refreshes the snapshots', async () => {
+    fake.unregister('echo');
+    fake.unregister('slow');
+    await remote.ready;
+    await vi.waitFor(() => expect(remote.tools).toEqual([]));
+    expect(remote.issues.map((i) => i.code)).toEqual(['no-tools']);
+    const events: unknown[] = [];
+    remote.onToolsChange((e) => events.push(e));
+    fake.register({ name: 'late', description: 'Late' });
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expect(events[0]).toMatchObject({ added: [{ id: '0:late:1', name: 'late' }], removed: [], changed: [] });
+    expect(remote.tools.map((t) => t.name)).toEqual(['late']);
+    expect(remote.issues).toEqual([]);
+  });
+
+  it('forwards issues and activity', async () => {
+    await remote.ready;
+    const issues: string[] = [];
+    const activity: unknown[] = [];
+    remote.onIssue((i) => issues.push(i.code));
+    remote.onActivity((e) => activity.push(e));
+    createWebMCP({ debounceMs: 7 });
+    fake.activate('toolactivated', 'echo');
+    await vi.waitFor(() => expect(activity).toHaveLength(1));
+    expect(issues).toEqual(['multiple-instances']);
+    expect(remote.issues.map((i) => i.code)).toEqual(['multiple-instances']);
+    expect(activity).toEqual([{ type: 'activated', toolName: 'echo' }]);
+  });
+
+  it('cancel() settles at once and aborts the page call', async () => {
+    await remote.ready;
+    const call = remote.execute('slow');
+    await tick(20);
+    call.cancel();
+    await expect(call.result).resolves.toMatchObject({ status: 'error', error: { code: 'cancelled' } });
+    await vi.waitFor(() => expect(pageAborts).toBe(1));
+  });
+
+  it('a caller signal cancels, also when already aborted', async () => {
+    const controller = new AbortController();
+    const call = remote.execute('slow', {}, { signal: controller.signal });
+    await remote.ready;
+    await tick(20);
+    controller.abort();
+    await expect(call.result).resolves.toMatchObject({ error: { code: 'cancelled' } });
+    await vi.waitFor(() => expect(pageAborts).toBe(1));
+    const early = remote.execute('echo', {}, { signal: AbortSignal.abort() });
+    await expect(early.result).resolves.toMatchObject({ error: { code: 'cancelled' } });
+  });
+
+  it('the page side times out and reports timeout; Infinity crosses as null', async () => {
+    const result = await remote.execute('slow', {}, { timeoutMs: 30 }).result;
+    expect(result).toMatchObject({ error: { code: 'timeout', retriable: false } });
+    remote.execute('slow', {}, { timeoutMs: Number.POSITIVE_INFINITY });
+    await vi.waitFor(() =>
+      expect(link.received).toContainEqual(expect.objectContaining({ type: 'execute', timeoutMs: null })),
+    );
+  });
+
+  it('settles calls in flight as channel-closed when the channel closes', async () => {
+    await remote.ready;
+    const issues: string[] = [];
+    remote.onIssue((i) => issues.push(i.code));
+    const call = remote.execute('slow');
+    await tick(20);
+    link.close();
+    await expect(call.result).resolves.toEqual({
+      status: 'error',
+      error: { ...RPC_ISSUES['channel-closed'], code: 'channel-closed', docs: expect.any(String), retriable: false },
+    });
+    expect(issues).toEqual(['channel-closed']);
+    expect(remote.support).toMatchObject({ supported: false, issue: { code: 'channel-closed' } });
+    await expect(remote.execute('echo').result).resolves.toMatchObject({ error: { code: 'channel-closed' } });
+    // The page side cancels the orphaned call.
+    expect(pageAborts).toBe(1);
+  });
+
+  it('delivers calls settled as navigated on pagehide before the close (S12)', async () => {
+    await remote.ready;
+    const call = remote.execute('slow');
+    await tick(20);
+    window.dispatchEvent(new Event('pagehide'));
+    link.close();
+    await expect(call.result).resolves.toEqual({ status: 'navigated' });
+    expect(link.sent.filter((m) => (m as { type: string }).type === 'result')).toHaveLength(1);
+  });
+
+  it('stop() on the page side ends the remote with channel-closed', async () => {
+    await remote.ready;
+    const call = remote.execute('slow');
+    await tick(20);
+    stop();
+    await expect(call.result).resolves.toMatchObject({ error: { code: 'channel-closed' } });
+    expect(pageAborts).toBe(1);
+  });
+
+  it('destroy() cancels calls in flight here and on the page', async () => {
+    await remote.ready;
+    const call = remote.execute('slow');
+    await tick(20);
+    remote.destroy();
+    await expect(call.result).resolves.toMatchObject({ error: { code: 'cancelled' } });
+    await vi.waitFor(() => expect(pageAborts).toBe(1));
+    await expect(remote.execute('echo').result).resolves.toMatchObject({ error: { code: 'cancelled' } });
+  });
+
+  it('mirrors an unsupported page', async () => {
+    remote.destroy();
+    stop();
+    webmcp.destroy();
+    uninstallFake();
+    vi.stubGlobal('isSecureContext', false);
+    webmcp = createWebMCP();
+    link = connect();
+    stop = exposeWebMCP(webmcp, link.page);
+    remote = createRemoteWebMCP(link.remote);
+    await remote.ready;
+    expect(remote.support).toMatchObject({ supported: false, issue: { code: 'insecure-context' } });
+    await expect(remote.execute('echo').result).resolves.toMatchObject({ error: { code: 'insecure-context' } });
+  });
+
+  it('a remote created before exposeWebMCP gets the announced list', async () => {
+    remote.destroy();
+    stop();
+    link = connect();
+    remote = createRemoteWebMCP(link.remote);
+    await tick(20);
+    stop = exposeWebMCP(webmcp, link.page);
+    await remote.ready;
+    expect(remote.support).toEqual({ supported: true });
+    expect(remote.tools).toHaveLength(2);
+  });
+});
+
+describe('createRemoteWebMCP without a working page side', () => {
+  it('no-receiver when nothing answers', async () => {
+    const { channel } = manual();
+    const r = createRemoteWebMCP(channel, { channelTimeoutMs: 20 });
+    const issues: string[] = [];
+    r.onIssue((i) => issues.push(i.code));
+    const call = r.execute('echo');
+    await r.ready;
+    expect(r.support).toMatchObject({ supported: false, issue: { code: 'no-receiver' } });
+    expect(r.issues.map((i) => i.code)).toEqual(['no-receiver']);
+    expect(issues).toEqual(['no-receiver']);
+    await expect(call.result).resolves.toMatchObject({ error: { code: 'no-receiver', retriable: false } });
+    await expect(r.execute('echo').result).resolves.toMatchObject({ error: { code: 'no-receiver' } });
+    r.destroy();
+  });
+
+  it('no-receiver when the channel closes before any answer', async () => {
+    const link2 = connect();
+    const r = createRemoteWebMCP(link2.remote);
+    link2.close();
+    await r.ready;
+    expect(r.support).toMatchObject({ supported: false, issue: { code: 'no-receiver' } });
+  });
+
+  it('no-receiver when the first send throws', async () => {
+    const r = createRemoteWebMCP({
+      send: () => {
+        throw new Error('Could not establish connection. Receiving end does not exist.');
+      },
+      onMessage: () => () => {},
+    });
+    await r.ready;
+    expect(r.support).toMatchObject({ supported: false, issue: { code: 'no-receiver' } });
+  });
+
+  it('channel-timeout when the page answers but sends no list, and recovers on a late list', async () => {
+    const m = manual();
+    const r = createRemoteWebMCP(m.channel, { channelTimeoutMs: 20 });
+    m.deliver({ ns: 'webmcp-consumer', v: 1, type: 'connected' });
+    await r.ready;
+    expect(r.support).toMatchObject({ supported: false, issue: { code: 'channel-timeout' } });
+    await expect(r.execute('echo').result).resolves.toMatchObject({
+      error: { code: 'channel-timeout', retriable: true },
+    });
+    m.deliver({ ns: 'webmcp-consumer', v: 1, type: 'ready', support: { supported: true }, issues: [], tools: [] });
+    expect(r.support).toEqual({ supported: true });
+    expect(r.issues).toEqual([]);
+    r.destroy();
+  });
+
+  it('channel-timeout when no result arrives after the call timeout', async () => {
+    const m = manual();
+    const r = createRemoteWebMCP(m.channel, { channelTimeoutMs: 20 });
+    m.deliver({ ns: 'webmcp-consumer', v: 1, type: 'ready', support: { supported: true }, issues: [], tools: [] });
+    const result = await r.execute('echo', {}, { timeoutMs: 10 }).result;
+    expect(result).toMatchObject({ error: { code: 'channel-timeout', retriable: true } });
+    expect(m.sent).toContainEqual(expect.objectContaining({ type: 'execute', callId: 1, idOrName: 'echo' }));
+    r.destroy();
+  });
+
+  it('protocol-mismatch on a message of another version', async () => {
+    const m = manual();
+    const r = createRemoteWebMCP(m.channel);
+    const call = r.execute('echo');
+    m.deliver({ ns: 'webmcp-consumer', v: 2, type: 'hello' });
+    await r.ready;
+    expect(r.support).toMatchObject({ supported: false, issue: { code: 'protocol-mismatch' } });
+    await expect(call.result).resolves.toMatchObject({ error: { code: 'protocol-mismatch' } });
+  });
+
+  it('ignores foreign traffic on the channel', async () => {
+    const m = manual();
+    const r = createRemoteWebMCP(m.channel, { channelTimeoutMs: 20 });
+    m.deliver('text');
+    m.deliver(null);
+    m.deliver({ type: 'ready' });
+    m.deliver({ ns: 'webmcp-consumer', v: 1 });
+    await r.ready;
+    expect(r.support).toMatchObject({ supported: false, issue: { code: 'no-receiver' } });
+  });
+});
+
+describe('exposeWebMCP', () => {
+  it('answers a newer protocol version with mismatch', () => {
+    const m = manual();
+    const off = exposeWebMCP(webmcp, m.channel);
+    m.deliver({ ns: 'webmcp-consumer', v: 2, type: 'connect' });
+    expect(m.sent).toEqual([{ ns: 'webmcp-consumer', v: 1, type: 'mismatch' }]);
+    off();
+  });
+
+  it('ignores malformed calls and duplicate call ids', async () => {
+    const m = manual();
+    const off = exposeWebMCP(webmcp, m.channel);
+    await webmcp.ready;
+    m.deliver({ ns: 'webmcp-consumer', v: 1, type: 'execute', callId: 'x', idOrName: 'echo' });
+    m.deliver({ ns: 'webmcp-consumer', v: 1, type: 'execute', callId: 7, idOrName: 'slow' });
+    m.deliver({ ns: 'webmcp-consumer', v: 1, type: 'execute', callId: 7, idOrName: 'echo' });
+    await tick(20);
+    expect(m.sent.filter((s) => (s as { type: string }).type === 'result')).toEqual([]);
+    off();
+    expect(m.sent.at(-1)).toEqual({ ns: 'webmcp-consumer', v: 1, type: 'disconnect' });
+    await vi.waitFor(() => expect(pageAborts).toBe(1));
+  });
+
+  it('keeps working when send throws', async () => {
+    const off = exposeWebMCP(webmcp, {
+      send: () => {
+        throw new Error('disconnected');
+      },
+      onMessage: () => () => {},
+    });
+    await webmcp.ready;
+    off();
+  });
+});
