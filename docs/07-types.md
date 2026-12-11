@@ -80,7 +80,7 @@ Checked 2026-12-11 (read `index.d.ts` from the tarball; 0.2.1 is still the lates
   and `WebMCPIssue` contain no functions, `Window` or `Tool`.
 - Public types: `WebMCPConsumer`, `CreateWebMCPOptions`, `ToolDescriptor`, `ToolsChangeEvent`, `ExecuteOptions`,
   `ToolCall`, `ToolResult`, `ActivityEvent`, `Support`, `WebMCPIssue`, `IssueCode`, `IssueSeverity`, `JsonValue`,
-  `JsonObject`; `/rpc`: `Channel`, `RemoteWebMCPConsumer`; `/extension`: `DiagnoseReport`; `/utils`: `ToolDefinitionFormat`.
+  `JsonObject`; `/rpc`: `Channel`, `RemoteWebMCPConsumer`, `RemoteWebMCPOptions`, `RpcMessage`; `/extension`: `DiagnoseReport`; `/utils`: `ToolDefinitionFormat`.
   Each one has TSDoc with an `@example` and a type test.
 
 ## Configuration and type quality

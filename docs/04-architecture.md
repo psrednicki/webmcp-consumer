@@ -181,17 +181,34 @@ type Channel = {
 
 // content script
 import { exposeWebMCP } from 'webmcp-consumer/rpc';
-exposeWebMCP(webmcp, channel);               // e.g. a channel built on chrome.runtime.Port
+const stop = exposeWebMCP(webmcp, channel);  // e.g. a channel built on chrome.runtime.Port
 
 // side panel / background
 import { createRemoteWebMCP, type RemoteWebMCPConsumer } from 'webmcp-consumer/rpc';
-const remote: RemoteWebMCPConsumer = createRemoteWebMCP(channel);
+const remote: RemoteWebMCPConsumer = createRemoteWebMCP(channel, { channelTimeoutMs: 5_000 });
 ```
 `RemoteWebMCPConsumer` is the core API without `getNativeTool`. `support`, `issues` and `tools` are snapshots sent by
 the other side and are filled once `ready` resolves; `execute`, `cancel`, `onToolsChange`, `onIssue` and `onActivity`
 go over the channel. If the channel closes while calls are in flight, they settle with `channel-closed`
 (calls settled as `navigated` on `pagehide` arrive before the close).
 Versioned protocol (`v: 1`), messages are plain JSON objects. A `chrome.runtime.Port` channel example lives only in docs/demo.
+
+Protocol (type `RpcMessage`): every message carries `ns: 'webmcp-consumer'` (so a channel may carry other traffic)
+and `v: 1`, and is discriminated by `type`.
+- Remote → page: `connect`, `execute` (`callId`, `idOrName`, `input`, `timeoutMs`: what is left of the caller's
+  timeout, `null` for none), `cancel`, `disconnect` (the remote was destroyed).
+- Page → remote: `connected` (at once), `ready` (snapshots, after the core's `ready`; also sent unasked when
+  `exposeWebMCP` starts, for a remote that connected first), `tools`, `issue`, `activity`, `result`, `disconnect`
+  (`stop()` was called), `mismatch`.
+- Timing (`channelTimeoutMs`, default 5 000): no `connected` → `no-receiver`; `connected` but no `ready` →
+  `channel-timeout`; both resolve `ready` with `support.supported === false`, and a late `ready` still fills the
+  snapshots. A channel that closes before any answer (a Port to a tab without the content script) is
+  `no-receiver` at once. A call with a finite timeout that gets no result within `timeoutMs + channelTimeoutMs`
+  ends with `channel-timeout`.
+- A message with our `ns` and another `v` ends the remote with `protocol-mismatch`; the page side answers it
+  with `mismatch`.
+- `exposeWebMCP` raises no issues itself, so the IIFE carries no `/rpc` hints; it reports calls in flight as
+  `navigated` from its own `pagehide` listener, whatever the order of listeners.
 
 ## `/utils` — pure functions (0.2.0, P18)
 - `needsConfirmation(tool, policy?)` — defaults follow Google's example: `!readOnlyHint` → yes, `consequentialHint` → always.
