@@ -85,7 +85,7 @@ test('a page outside the host permissions: no receiver, and the diagnosis says w
 }) => {
   const { context, serviceWorker, extensionId } = await launchWithExtension({ path: await prepareExampleExtension() });
   const demo = await context.newPage();
-  // The example covers http://localhost/* and https://*/*, not http://127.0.0.1.
+  // The example covers only http://localhost/*, not http://127.0.0.1.
   const url = `${OTHER_ORIGIN}/example/`;
   await demo.goto(url);
   await expect(demo.locator('#status')).toHaveText(/^Registered 3 WebMCP tools/);

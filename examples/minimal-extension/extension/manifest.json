@@ -8,10 +8,10 @@
   "side_panel": { "default_path": "sidepanel.html" },
   "background": { "service_worker": "sw.js" },
   "permissions": ["sidePanel", "tabs", "scripting"],
-  "host_permissions": ["http://localhost/*", "https://*/*"],
+  "host_permissions": ["http://localhost/*"],
   "content_scripts": [
     {
-      "matches": ["http://localhost/*", "https://*/*"],
+      "matches": ["http://localhost/*"],
       "js": ["vendor/webmcp-consumer/webmcp-consumer.iife.js", "content.js"],
       "run_at": "document_idle"
     }

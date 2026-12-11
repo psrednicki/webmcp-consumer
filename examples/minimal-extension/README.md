@@ -47,8 +47,7 @@ You need Node.js 22.18+ or 24.11+, [pnpm](https://pnpm.io/installation) and Chro
 - Run `add_todo` with `{}`: the page's tool throws, the panel shows `tool-failed` with a hint.
 - Run `clear_todos`: it has `consequentialHint`, so the panel asks first.
 - Reload the page: the new content script tells the panel, which reconnects.
-- Open a page the extension does not cover, for example <http://example.com> (plain `http`, not `localhost`).
-  The panel reports `no-receiver`;
+- Open a page the extension does not cover, for example <https://example.com>. The panel reports `no-receiver`;
   **Diagnose this tab** explains why (`missing-host-permission`, `content-script-not-matching`) and shows the
   manifest entry to add.
 - Open a tab that was already open before you loaded the extension: **Diagnose this tab** reports
@@ -66,8 +65,9 @@ library, run `pnpm install` and `pnpm vendor` here again, then reload the extens
 
 The manifest asks for:
 
-- `host_permissions` and `content_scripts.matches` for `http://localhost/*` and `https://*/*`: where the content
-  script runs. Narrow them to the sites you need.
+- `host_permissions` and `content_scripts.matches` for `http://localhost/*`: where the content script runs. To try
+  the panel on other sites, add their patterns to both lists, for example `"https://shop.example/*"` (or
+  `"https://*/*"` for every https site, which Chrome shows as a broad warning at install), and reload the extension.
 - `tabs`: to read the tab's URL (the panel and `diagnoseTab()` use it).
 - `scripting`: for the `diagnoseTab()` probe, which checks that the library is running in the tab.
 - `sidePanel`: for the panel.
