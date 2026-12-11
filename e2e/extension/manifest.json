@@ -2,15 +2,19 @@
   "manifest_version": 3,
   "name": "webmcp-consumer core test extension",
   "version": "0.0.0",
-  "description": "Runs the library's IIFE in a content script (ISOLATED world) for the core e2e tests.",
+  "description": "Runs the library's IIFE in a content script (ISOLATED world) for the core e2e tests, and /rpc over a Port to its service worker.",
   "minimum_chrome_version": "157",
   "host_permissions": ["http://localhost/*"],
-  "background": { "service_worker": "sw.js" },
+  "background": {
+    "service_worker": "sw.js",
+    "type": "module"
+  },
   "content_scripts": [
     {
       "matches": ["http://localhost/*"],
       "js": ["webmcp-consumer.iife.js", "content.js"],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "permissions": ["tabs"]
 }

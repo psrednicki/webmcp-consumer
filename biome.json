@@ -44,6 +44,26 @@
           }
         }
       }
+    },
+    {
+      "includes": ["src/core/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["../rpc", "../rpc/**", "../extension", "../extension/**"],
+                    "message": "The core must not import /rpc or /extension: it would ship their hints in the core bundle (P16)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

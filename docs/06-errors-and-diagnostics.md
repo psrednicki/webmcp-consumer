@@ -73,10 +73,10 @@ call was in flight (spike S12). The tool may have run; the client should refresh
 
 | Code | When | Retriable | Hint |
 |---|---|---|---|
-| `no-receiver` | no reply to `ping` / Chrome: *"Receiving end does not exist"* | no | "`exposeWebMCP()` is not running on the other side. Usually: no content script in this tab (tab opened before the extension was installed, `matches` does not cover the URL, `run_at` too late)." |
-| `channel-timeout` | no reply in time | yes | "The channel is not responding. Check whether the port was closed (navigation, service worker suspended)." |
+| `no-receiver` | no reply to `connect` within `channelTimeoutMs`, or the channel closed before any reply / Chrome: *"Receiving end does not exist"* | no | "`exposeWebMCP()` is not running on the other side. Usually: no content script in this tab (tab opened before the extension was installed, `matches` does not cover the URL, `run_at` too late)." |
+| `channel-timeout` | the other side answered `connect` but sent no tool list in time, or no result arrived within `timeoutMs + channelTimeoutMs` | yes | "The channel is not responding. Check whether the port was closed (navigation, service worker suspended)." |
 | `channel-closed` | the channel closed (`Channel.onClose`) while calls were in flight | no | "The other side went away (navigation, tab closed, extension reloaded). The tool may have run; refresh the list before retrying." |
-| `protocol-mismatch` | different protocol versions on each side | no | "Different library versions in the content script and the panel. Rebuild the extension." |
+| `protocol-mismatch` | a message with another protocol version (`v`) arrived | no | "Different library versions in the content script and the panel. Rebuild the extension." |
 
 ## Catalog — `/extension` (`diagnoseTab(tabId)`)
 
