@@ -19,10 +19,10 @@ import type {
 } from './types';
 
 /** Global marker of the shared instance (also read by the `/extension` probe). */
-export const INSTANCE_KEY: unique symbol = Symbol.for(INSTANCE_KEY_NAME) as never;
+const INSTANCE_KEY: unique symbol = Symbol.for(INSTANCE_KEY_NAME) as never;
 
 /** Default debounce of `toolchange` bursts. */
-export const DEFAULT_DEBOUNCE_MS = 100;
+const DEFAULT_DEBOUNCE_MS = 100;
 
 /** A burst of `toolchange` events is read at the latest after this many debounce windows. */
 const MAX_WAIT_FACTOR = 10;

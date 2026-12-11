@@ -2,10 +2,10 @@
 import type { RpcMessage } from './types';
 
 /** Marker of this library's messages. */
-export const NS = 'webmcp-consumer';
+const NS = 'webmcp-consumer';
 
 /** Current protocol version. */
-export const VERSION = 1;
+const VERSION = 1;
 
 type WithoutEnvelope<M> = M extends unknown ? Omit<M, 'ns' | 'v'> : never;
 

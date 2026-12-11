@@ -7,7 +7,7 @@ import { createIssue } from './issues';
 import type { Support } from './types';
 
 /** Minimum supported Chrome major version. */
-export const MIN_CHROME = 157;
+const MIN_CHROME = 157;
 
 type UserAgentData = { brands?: { brand: string; version: string }[] };
 
