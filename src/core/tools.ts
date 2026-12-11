@@ -9,6 +9,18 @@ import type { ToolDescriptor, ToolsChangeEvent } from './types';
 
 type Entry = { descriptor: ToolDescriptor; native: WebMCP.Tool };
 
+/**
+ * Freezes a descriptor and its schemas. Clients receive the objects the registry resolves names with, so a client
+ * that edits one (e.g. renames a tool for a model) must not change what `execute()` finds.
+ */
+function deepFreeze<T>(value: T): T {
+  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) deepFreeze(child);
+  }
+  return value;
+}
+
 /** Tool list of one consumer instance. */
 export class ToolRegistry {
   private readonly frames = new WeakMap<object, number>();
@@ -55,7 +67,8 @@ export class ToolRegistry {
       const known = this.versions.get(slot);
       const version = known === undefined ? 1 : known.fingerprint === fingerprint ? known.version : known.version + 1;
       this.versions.set(slot, { version, fingerprint });
-      next.set(slot, { descriptor: { id: `${slot}:${version}`, ...definition, local }, native });
+      const descriptor = deepFreeze({ id: `${slot}:${version}`, ...definition, local });
+      next.set(slot, { descriptor, native });
     }
 
     const added: ToolDescriptor[] = [];

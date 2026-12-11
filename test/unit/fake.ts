@@ -158,8 +158,17 @@ export class FakeModelContext extends EventTarget {
     if (signal?.aborted) throw signal.reason;
     const target = reg;
     return new Promise((resolve, reject) => {
-      signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
-      const pageSignal = new AbortController().signal;
+      // The page's tool sees a generic AbortError, not the caller's reason (spike S13).
+      const page = new AbortController();
+      signal?.addEventListener(
+        'abort',
+        () => {
+          page.abort(new DOMException('signal is aborted without reason', 'AbortError'));
+          reject(signal.reason);
+        },
+        { once: true },
+      );
+      const pageSignal = page.signal;
       Promise.resolve()
         .then(() => target.execute?.(input ?? {}, { signal: pageSignal }))
         .then(

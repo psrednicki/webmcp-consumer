@@ -184,12 +184,23 @@ describe('execute', () => {
     expect(await run(webmcp.execute('navigate').result)).toEqual({ status: 'navigated' });
   });
 
-  it('settles in-flight calls as navigated on pagehide', async () => {
+  it('settles in-flight calls as navigated on pagehide and aborts them', async () => {
     const webmcp = await setup();
-    const call = webmcp.execute('slow');
+    const aborted = vi.fn();
+    fake.register({
+      name: 'watch',
+      description: 'Records the abort',
+      execute: (_input, { signal }) => {
+        signal.addEventListener('abort', aborted);
+        return never(signal);
+      },
+    });
+    await flush();
+    const call = webmcp.execute('watch');
     await flush(10);
     window.dispatchEvent(new Event('pagehide'));
     expect(await call.result).toEqual({ status: 'navigated' });
+    expect(aborted).toHaveBeenCalledTimes(1);
   });
 
   it('destroy() cancels in-flight calls and later calls', async () => {

@@ -115,7 +115,7 @@ export type WebMCPIssue = {
 export type Support = { supported: true } | { supported: false; issue: WebMCPIssue };
 
 /**
- * A tool exposed by the page, as plain JSON.
+ * A tool exposed by the page, as plain JSON. Frozen: copy it before changing it.
  *
  * @example
  * ```ts

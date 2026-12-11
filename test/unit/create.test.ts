@@ -113,6 +113,49 @@ describe('createWebMCP', () => {
     expect(result).toMatchObject({ status: 'error', error: { code: 'permissions-policy', retriable: false } });
   });
 
+  it('clears a transient unknown-error once a read works again', async () => {
+    fake.getToolsError = new DOMException('transient', 'InvalidStateError');
+    const webmcp = createWebMCP();
+    await flush();
+    expect(webmcp.support).toEqual({ supported: true });
+    expect(webmcp.issues.map((i) => i.code)).toEqual(['unknown-error']);
+    fake.getToolsError = undefined;
+    fake.register({ name: 't', description: 't' });
+    await flush();
+    expect(webmcp.issues).toEqual([]);
+    expect(webmcp.tools.map((t) => t.name)).toEqual(['t']);
+  });
+
+  it('reads at the latest after ten debounce windows when changes never stop', async () => {
+    const webmcp = createWebMCP({ debounceMs: 100 });
+    await flush();
+    const listener = vi.fn();
+    webmcp.onToolsChange(listener);
+    const before = fake.getToolsCalls;
+    for (let i = 0; i < 40; i++) {
+      fake.register({ name: `churn_${i}`, description: 'churn' });
+      await flush(50);
+    }
+    // 2 000 ms of changes every 50 ms: a pure trailing debounce would not have read at all.
+    expect(fake.getToolsCalls - before).toBeGreaterThanOrEqual(1);
+    expect(fake.getToolsCalls - before).toBeLessThanOrEqual(3);
+    expect(listener).toHaveBeenCalled();
+  });
+
+  it('returns frozen descriptors, so edits cannot change name resolution', async () => {
+    fake.register({ name: 't', description: 't', inputSchema: { type: 'object', properties: {} } });
+    const webmcp = createWebMCP();
+    await flush();
+    const [tool] = webmcp.tools;
+    expect(Object.isFrozen(tool)).toBe(true);
+    expect(Object.isFrozen(tool?.inputSchema)).toBe(true);
+    expect(Object.isFrozen(tool?.annotations)).toBe(true);
+    expect(() => {
+      (tool as { name: string }).name = 'renamed';
+    }).toThrow(TypeError);
+    expect(webmcp.tools[0]?.name).toBe('t');
+  });
+
   it('turns SecurityError from getTools into invalid-option', async () => {
     fake.getToolsError = new DOMException('Only secure origins are allowed in the fromOrigins list.', 'SecurityError');
     const webmcp = createWebMCP({ fromOrigins: ['http://example.com'] });
@@ -237,6 +280,17 @@ describe('shared instance', () => {
     expect(issue?.hint).toBe(
       'The library was injected more than once. Reusing the existing instance; options of the second call were ignored: `scope`, `debug`',
     );
+  });
+
+  it('reports each injection that ignores different options', () => {
+    createWebMCP();
+    createWebMCP({ scope: 'local' });
+    const webmcp = createWebMCP({ debug: true });
+    createWebMCP({ debug: true });
+    expect(webmcp.issues.filter((i) => i.code === 'multiple-instances').map((i) => i.hint.split(': ').pop())).toEqual([
+      '`scope`',
+      '`debug`',
+    ]);
   });
 
   it('names no options when they match', () => {

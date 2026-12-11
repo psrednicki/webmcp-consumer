@@ -18,6 +18,8 @@ export type InflightCall = {
   settle(result: ToolResult): void;
   /** Cancels the call (e.g. on `destroy()`). */
   cancel(message?: string): void;
+  /** This document is going away: settles the call as `navigated` and aborts it. */
+  leave(): void;
 };
 
 /** What a call needs from its instance. */
@@ -88,7 +90,12 @@ export function executeTool<T>(
     controller.abort(cancelReason);
   };
   const onSignal = (): void => cancel();
-  const call: InflightCall = { settle, cancel };
+  const leave = (): void => {
+    if (done) return;
+    settle({ status: 'navigated' });
+    controller.abort(cancelReason);
+  };
+  const call: InflightCall = { settle, cancel, leave };
 
   const run = async (): Promise<void> => {
     if (input !== undefined && (typeof input !== 'object' || input === null)) {

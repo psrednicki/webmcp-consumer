@@ -22,6 +22,9 @@ export const INSTANCE_KEY: unique symbol = Symbol.for('webmcp-consumer.instance'
 /** Default debounce of `toolchange` bursts. */
 export const DEFAULT_DEBOUNCE_MS = 100;
 
+/** A burst of `toolchange` events is read at the latest after this many debounce windows. */
+const MAX_WAIT_FACTOR = 10;
+
 type Shared = {
   instance: WebMCPConsumer;
   options: CreateWebMCPOptions;
@@ -98,9 +101,10 @@ function createInstance(options: CreateWebMCPOptions, onDestroy: () => void): Sh
   const inflight = new Set<InflightCall>();
 
   const addIssue = (issue: WebMCPIssue): void => {
-    if (issues.some((i) => i.code === issue.code && i.message === issue.message)) return;
+    // The hint is part of the key: `multiple-instances` names different ignored options in it.
+    const key = `${issue.code}\n${issue.message}\n${issue.hint}`;
+    if (issues.some((i) => `${i.code}\n${i.message}\n${i.hint}` === key)) return;
     issues.push(issue);
-    const key = `${issue.code}\n${issue.message}`;
     if (debug && !logged.has(key)) {
       logged.add(key);
       console.warn(
@@ -124,12 +128,15 @@ function createInstance(options: CreateWebMCPOptions, onDestroy: () => void): Sh
   let destroyed = false;
   let isReady = false;
   let pending = false;
+  let burstStart = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let reads: Promise<void> = Promise.resolve();
 
   const updateInfoIssues = (): void => {
     if (!support.supported || destroyed) return;
-    if (registry.tools.length === 0) addIssue(createIssue('no-tools'));
+    // After a failed read the list is unknown, not empty.
+    const listUnknown = issues.some((i) => i.code === 'unknown-error');
+    if (registry.tools.length === 0 && !listUnknown) addIssue(createIssue('no-tools'));
     else removeIssue('no-tools');
     if (scope === 'all' && fromOrigins.length === 0 && hasCrossOriginFrames())
       addIssue(createIssue('cross-origin-hidden'));
@@ -149,6 +156,8 @@ function createInstance(options: CreateWebMCPOptions, onDestroy: () => void): Sh
       return;
     }
     if (destroyed) return;
+    // A read that works again clears an earlier transient failure.
+    removeIssue('unknown-error');
     const change = registry.update(natives);
     if (!isReady) return;
     updateInfoIssues();
@@ -163,18 +172,23 @@ function createInstance(options: CreateWebMCPOptions, onDestroy: () => void): Sh
   };
   const sync = (): Promise<void> => (pending ? refresh() : reads);
 
+  // Trailing debounce with a max wait, so a page that keeps (un)registering tools cannot postpone the read forever.
   const onToolChange = (): void => {
+    const now = Date.now();
+    if (!pending) burstStart = now;
     pending = true;
     clearTimeout(timer);
-    timer = setTimeout(() => void refresh(), debounceMs);
+    const wait = Math.min(debounceMs, Math.max(0, burstStart + debounceMs * MAX_WAIT_FACTOR - now));
+    timer = setTimeout(() => void refresh(), wait);
   };
   const onActivated = (event: Event): void =>
     emit(activityListeners, { type: 'activated', toolName: String((event as ToolActivatedEvent).toolName) });
   const onCancelled = (event: Event): void =>
     emit(activityListeners, { type: 'cancelled', toolName: String((event as ToolCancelEvent).toolName) });
-  // This document is going away: settle calls in flight so `/rpc` can deliver them first (spike S12).
+  // This document is going away: settle calls in flight so `/rpc` can deliver them first (spike S12), and abort
+  // them, so a tool does not finish unobserved if the page comes back from the bfcache.
   const onPageHide = (): void => {
-    for (const call of [...inflight]) call.settle({ status: 'navigated' });
+    for (const call of [...inflight]) call.leave();
   };
 
   if (!support.supported) addIssue(support.issue);
