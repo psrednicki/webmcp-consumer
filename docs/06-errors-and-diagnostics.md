@@ -56,18 +56,18 @@ consulted; it only picks the hint when the API is missing.
 |---|---|---|---|
 | `not-found` | `NotFoundError`, unknown name, or a stale `id` (the definition changed) | no | "The tool is gone or its definition changed (unregistered, re-registered or the page reloaded). Refresh the list." |
 | `ambiguous-name` | several tools share the name and none of them is local | no | "Several frames expose a tool with this name. Call it by id: …" |
-| `invalid-input` | `TypeError` from `executeTool` (the input is not a JSON object), or `/validate` | no | the validation message, or "Pass a plain JSON object as input." |
-| `tool-failed` | `OperationError` | no | "The page's tool threw or returned a non-serializable result." |
+| `invalid-input` | `TypeError` from `executeTool` (the input is not a JSON object or array, P34), or `/validate` | no | the validation message, or "Pass a plain JSON object as input." |
+| `tool-failed` | `OperationError`; on Chrome 157 `UnknownError` (P33) | no | "The page's tool threw or returned a non-serializable result." |
 | `timeout` | our timeout (`timeoutMs`, default 60 000) | no (it may have run, P20) | "The tool did not respond within `timeoutMs`. It may still have run; check before retrying." |
 | `cancelled` | `call.cancel()` or the caller's `signal` | no | "The call was cancelled by the caller." |
-| `aborted` | `AbortError` not caused by us | no | "The tool's document unloaded during the call. Refresh the list." |
 | `invalid-state` | `InvalidStateError` | yes | "The document is not active (e.g. in the bfcache). Retry when the page is active again." |
 | `permissions-policy` | `NotAllowedError` | no | same as in the core table |
 | `opaque-origin` | `NotSupportedError` | no | "Tools from an opaque origin (sandboxed iframe) cannot be executed." |
 | `unknown-error` | any other rejection | no | "Unexpected error from WebMCP. See `cause` and report it with your Chrome version." |
 
-`navigated` is not an error but a result status: `executeTool` returned `null`, or the document unloaded
-(`pagehide`) while the call was in flight (spike S12).
+`navigated` is not an error but a result status: `executeTool` returned `null`, rejected with an `AbortError` we did
+not cause (the tool's document navigated or reloaded, spike S3, P31), or this document unloaded (`pagehide`) while the
+call was in flight (spike S12). The tool may have run; the client should refresh the list.
 
 ## Catalog — `/rpc` (channel supplied by the client)
 
