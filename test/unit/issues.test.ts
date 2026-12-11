@@ -11,6 +11,7 @@ import {
   toCause,
 } from '../../src/core/issues';
 import type { IssueCode } from '../../src/core/types';
+import { createRpcIssue, RPC_ISSUES, type RpcIssueCode, resultOf } from '../../src/rpc/issues';
 
 /** Every IssueCode with the layer whose hint table owns it. The Record type makes the list exhaustive. */
 const ALL_CODES: Record<IssueCode, 'core' | 'rpc' | 'extension'> = {
@@ -76,6 +77,24 @@ const EXPECTED_HINTS: Record<CoreIssueCode, string> = {
   'unknown-error': 'Unexpected error from WebMCP. See `cause` and report it with your Chrome version.',
 };
 
+/** The exact hint of every `/rpc` code (docs/06 `/rpc` catalog). */
+const EXPECTED_RPC_HINTS: Record<RpcIssueCode, string> = {
+  'no-receiver':
+    '`exposeWebMCP()` is not running on the other side. Usually: no content script in this tab (tab opened before the extension was installed, `matches` does not cover the URL, `run_at` too late).',
+  'channel-timeout':
+    'The channel is not responding. Check whether the port was closed (navigation, service worker suspended).',
+  'channel-closed':
+    'The other side went away (navigation, tab closed, extension reloaded). The tool may have run; refresh the list before retrying.',
+  'protocol-mismatch': 'Different library versions in the content script and the panel. Rebuild the extension.',
+};
+
+/** The hint table of every layer. `/extension` gets its table in its own task; until then its codes have none. */
+const TABLES: Record<'core' | 'rpc' | 'extension', Readonly<Record<string, unknown>> | undefined> = {
+  core: CORE_ISSUES,
+  rpc: RPC_ISSUES,
+  extension: undefined,
+};
+
 describe('issue catalog', () => {
   it.each(Object.entries(EXPECTED_HINTS))('%s has its hint', (code, hint) => {
     const issue = createIssue(code as CoreIssueCode);
@@ -90,6 +109,25 @@ describe('issue catalog', () => {
       .filter(([, layer]) => layer === 'core')
       .map(([code]) => code);
     expect(Object.keys(CORE_ISSUES).sort()).toEqual(core.sort());
+  });
+
+  it('rpc table covers exactly the rpc codes', () => {
+    const rpc = Object.entries(ALL_CODES)
+      .filter(([, layer]) => layer === 'rpc')
+      .map(([code]) => code);
+    expect(Object.keys(RPC_ISSUES).sort()).toEqual(rpc.sort());
+  });
+
+  it('the tables together cover the union, each code in exactly one table', () => {
+    const owners = new Map<string, string[]>();
+    for (const [layer, table] of Object.entries(TABLES)) {
+      for (const code of Object.keys(table ?? {})) owners.set(code, [...(owners.get(code) ?? []), layer]);
+    }
+    for (const [code, layer] of Object.entries(ALL_CODES)) {
+      if (TABLES[layer] === undefined) continue;
+      expect(owners.get(code), code).toEqual([layer]);
+    }
+    for (const code of owners.keys()) expect(ALL_CODES, code).toHaveProperty(code);
   });
 
   it('every code is documented in docs/06', () => {
@@ -125,6 +163,33 @@ describe('issue catalog', () => {
   it('errorResult carries retriable', () => {
     expect(errorResult('invalid-state').error.retriable).toBe(true);
     expect(errorResult('timeout').error.retriable).toBe(false);
+  });
+});
+
+describe('rpc issue catalog', () => {
+  it.each(Object.entries(EXPECTED_RPC_HINTS))('%s has its hint', (code, hint) => {
+    const issue = createRpcIssue(code as RpcIssueCode);
+    expect(issue.code).toBe(code);
+    expect(issue.hint).toBe(hint);
+    expect(issue.severity).toBe('error');
+    expect(issue.docs).toBe(ISSUES_DOCS);
+    expect(issue.message.length).toBeGreaterThan(0);
+  });
+
+  it('only channel-timeout is retriable (docs/06)', () => {
+    const retriable = Object.entries(RPC_ISSUES)
+      .filter(([, spec]) => spec.retriable)
+      .map(([code]) => code);
+    expect(retriable).toEqual(['channel-timeout']);
+    expect(resultOf(createRpcIssue('channel-timeout'))).toMatchObject({ error: { retriable: true } });
+    expect(resultOf(createRpcIssue('channel-closed', 'm'))).toMatchObject({
+      status: 'error',
+      error: { code: 'channel-closed', message: 'm', retriable: false },
+    });
+  });
+
+  it('the hints match docs/06', () => {
+    for (const hint of Object.values(EXPECTED_RPC_HINTS)) expect(docs06).toContain(hint);
   });
 });
 
