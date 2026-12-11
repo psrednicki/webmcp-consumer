@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>frame tools</title>
+<p>Iframe registering the standard tools with ?prefix= and optional ?exposeTo=origin.</p>
+<script type="module">
+  import { register, registerStandardTools } from './tools.js';
+
+  const params = new URLSearchParams(location.search);
+  const exposeTo = params.get('exposeTo');
+  const options = { prefix: params.get('prefix') ?? 'frame_', ...(exposeTo ? { exposedTo: [exposeTo] } : {}) };
+  await registerStandardTools(options);
+  // Same name as a tool in the top frame (spike S2, ambiguous names).
+  await register(
+    { name: 'shared_name', description: `shared_name in ${location.href}`, execute: () => ({ from: location.href }) },
+    exposeTo ? { exposedTo: [exposeTo] } : {},
+  );
+  window.spike.ready = true;
+</script>

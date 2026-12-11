@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>iframe cross-origin</title>
+<script type="module">
+  import { registerStandardTools } from './tools.js';
+
+  // The other origin on the same port: localhost <-> 127.0.0.1.
+  const other = new URL(location.href);
+  other.hostname = location.hostname === 'localhost' ? '127.0.0.1' : 'localhost';
+  const src = (prefix, expose) =>
+    `${other.origin}/frame-tools.html?prefix=${prefix}${expose ? `&exposeTo=${encodeURIComponent(location.origin)}` : ''}`;
+  const frames = [
+    { id: 'allowed', prefix: 'xo_', allow: 'tools', expose: true }, // all three opt-ins (+ fromOrigins in the caller)
+    { id: 'noallow', prefix: 'xna_', allow: null, expose: true }, // missing allow="tools"
+    { id: 'noexpose', prefix: 'xne_', allow: 'tools', expose: false }, // missing exposedTo
+  ];
+  for (const f of frames) {
+    const iframe = document.createElement('iframe');
+    iframe.id = f.id;
+    iframe.title = f.id;
+    if (f.allow) iframe.allow = f.allow;
+    iframe.src = src(f.prefix, f.expose);
+    document.body.append(iframe);
+  }
+  window.otherOrigin = other.origin;
+  await registerStandardTools({ prefix: 'top_' });
+  window.spike.ready = true;
+</script>

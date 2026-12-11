@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="origin-trial" content="%OT_TOKEN%">
+<title>origin trial</title>
+<p>Carries the WebMCP origin-trial token from WEBMCP_OT_TOKEN (spike S1).</p>
+<script type="module">
+  if (document.modelContext) {
+    const { registerStandardTools } = await import('./tools.js');
+    await registerStandardTools({ prefix: 'ot_' });
+  }
+  window.otReady = true;
+</script>

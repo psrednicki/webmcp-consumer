@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>iframe same-origin</title>
+<iframe id="child" title="same-origin tools" src="frame-tools.html?prefix=frame_"></iframe>
+<script type="module">
+  import { register, registerStandardTools } from './tools.js';
+
+  await registerStandardTools({ prefix: 'top_' });
+  await register({ name: 'shared_name', description: 'shared_name in top', execute: () => ({ from: 'top' }) });
+  window.spike.ready = true;
+</script>

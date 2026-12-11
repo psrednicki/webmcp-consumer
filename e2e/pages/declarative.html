@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>declarative</title>
+<!-- Agent-invoked submit answered with respondWith: executeTool resolves with that value. -->
+<form id="book" toolname="book_table" tooldescription="Books a table." toolautosubmit>
+  <input name="guests" type="number" toolparamdescription="Number of guests" required>
+  <input name="date" type="date" toolparamdescription="Date">
+  <button type="submit">Book</button>
+</form>
+<!-- No respondWith: a normal submit navigates to landing.html. -->
+<form id="search" toolname="search_site" tooldescription="Searches the site." toolautosubmit action="landing.html">
+  <input name="q" toolparamdescription="Query">
+  <button type="submit">Search</button>
+</form>
+<!-- No toolautosubmit: the agent fills the form, the user must submit. -->
+<form id="contact" toolname="contact_us" tooldescription="Sends a message." action="landing.html">
+  <textarea name="message"></textarea>
+  <button type="submit">Send</button>
+</form>
+<script type="module">
+  import './tools.js';
+
+  document.getElementById('book').addEventListener('submit', (e) => {
+    window.spike.record('submit:book', { agentInvoked: e.agentInvoked, hasRespondWith: typeof e.respondWith });
+    if (e.agentInvoked && typeof e.respondWith === 'function') {
+      e.preventDefault();
+      const data = Object.fromEntries(new FormData(e.target));
+      e.respondWith(Promise.resolve({ booked: true, data }));
+    }
+  });
+  document.getElementById('search').addEventListener('submit', (e) => {
+    window.spike.record('submit:search', { agentInvoked: e.agentInvoked });
+  });
+  window.spike.ready = true;
+</script>
