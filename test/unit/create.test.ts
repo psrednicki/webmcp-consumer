@@ -1,0 +1,267 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createWebMCP } from '../../src/index';
+import { type FakeModelContext, flush, installFake, uninstallFake } from './fake';
+
+let fake: FakeModelContext;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  fake = installFake(160);
+});
+
+afterEach(() => {
+  uninstallFake();
+  vi.useRealTimers();
+  document.body.innerHTML = '';
+});
+
+describe('createWebMCP', () => {
+  it('resolves ready after the first read plus one debounce window', async () => {
+    fake.register({ name: 'a', description: 'A' });
+    const webmcp = createWebMCP({ debounceMs: 100 });
+    let ready = false;
+    void webmcp.ready.then(() => {
+      ready = true;
+    });
+    await flush(50);
+    expect(ready).toBe(false);
+    await flush(60);
+    expect(ready).toBe(true);
+    expect(webmcp.support).toEqual({ supported: true });
+    expect(webmcp.tools.map((t) => t.id)).toEqual(['0:a:1']);
+    expect(webmcp.issues).toEqual([]);
+  });
+
+  it('reports no-tools after ready and drops it when tools appear', async () => {
+    const webmcp = createWebMCP();
+    await flush();
+    await webmcp.ready;
+    expect(webmcp.issues.map((i) => i.code)).toEqual(['no-tools']);
+    fake.register({ name: 'late', description: 'Late' });
+    await flush();
+    expect(webmcp.issues).toEqual([]);
+  });
+
+  it('debounces a burst of toolchange events into one read and one event', async () => {
+    const webmcp = createWebMCP();
+    await flush();
+    const events: unknown[] = [];
+    webmcp.onToolsChange((e) => events.push(e));
+    const before = fake.getToolsCalls;
+    for (let i = 0; i < 50; i++) fake.register({ name: `burst_${i}`, description: `#${i}` });
+    await flush(99);
+    expect(fake.getToolsCalls).toBe(before);
+    await flush(10);
+    expect(fake.getToolsCalls).toBe(before + 1);
+    expect(events).toHaveLength(1);
+    expect(webmcp.tools).toHaveLength(50);
+  });
+
+  it('emits added, removed and changed, but not the initial list', async () => {
+    fake.register({ name: 'edit', description: 'v1' });
+    fake.register({ name: 'drop', description: 'x' });
+    const webmcp = createWebMCP();
+    const listener = vi.fn();
+    webmcp.onToolsChange(listener);
+    await flush();
+    expect(listener).not.toHaveBeenCalled();
+    fake.register({ name: 'edit', description: 'v2' });
+    fake.unregister('drop');
+    fake.register({ name: 'add', description: 'new' });
+    await flush();
+    expect(listener).toHaveBeenCalledTimes(1);
+    const event = listener.mock.calls[0]?.[0];
+    expect(event.added.map((t: { id: string }) => t.id)).toEqual(['0:add:1']);
+    expect(event.removed.map((t: { id: string }) => t.id)).toEqual(['0:drop:1']);
+    expect(event.changed.map((c: { after: { id: string } }) => c.after.id)).toEqual(['0:edit:2']);
+    expect(event.tools).toEqual(webmcp.tools);
+  });
+
+  it('does not emit when a re-registration is identical', async () => {
+    fake.register({ name: 't', description: 'same' });
+    const webmcp = createWebMCP();
+    await flush();
+    const listener = vi.fn();
+    webmcp.onToolsChange(listener);
+    fake.register({ name: 't', description: 'same' });
+    await flush();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('unsubscribes listeners', async () => {
+    const webmcp = createWebMCP();
+    await flush();
+    const listener = vi.fn();
+    const off = webmcp.onToolsChange(listener);
+    off();
+    fake.register({ name: 't', description: 't' });
+    await flush();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('turns permissions-policy from getTools into unsupported', async () => {
+    fake.getToolsError = new DOMException('Access to the feature "tools" is disallowed.', 'NotAllowedError');
+    const webmcp = createWebMCP();
+    const onIssue = vi.fn();
+    webmcp.onIssue(onIssue);
+    await flush();
+    await webmcp.ready;
+    expect(webmcp.support).toMatchObject({ supported: false, issue: { code: 'permissions-policy' } });
+    expect(webmcp.issues.map((i) => i.code)).toEqual(['permissions-policy']);
+    expect(onIssue).toHaveBeenCalledWith(expect.objectContaining({ code: 'permissions-policy' }));
+    const result = await webmcp.execute('anything').result;
+    expect(result).toMatchObject({ status: 'error', error: { code: 'permissions-policy', retriable: false } });
+  });
+
+  it('turns SecurityError from getTools into invalid-option', async () => {
+    fake.getToolsError = new DOMException('Only secure origins are allowed in the fromOrigins list.', 'SecurityError');
+    const webmcp = createWebMCP({ fromOrigins: ['http://example.com'] });
+    await flush();
+    expect(webmcp.support).toMatchObject({ supported: false, issue: { code: 'invalid-option' } });
+  });
+
+  it.each([[{ scope: 'frame' }], [{ fromOrigins: 'https://a.example' }], [{ debounceMs: -1 }]])(
+    'reports invalid-option for %j',
+    async (options) => {
+      const webmcp = createWebMCP(options as never);
+      await webmcp.ready;
+      expect(webmcp.support).toMatchObject({ supported: false, issue: { code: 'invalid-option' } });
+      expect(fake.getToolsCalls).toBe(0);
+    },
+  );
+
+  it('resolves ready at once when unsupported', async () => {
+    uninstallFake();
+    vi.stubGlobal('isSecureContext', false);
+    const webmcp = createWebMCP();
+    await webmcp.ready;
+    expect(webmcp.support).toMatchObject({ supported: false, issue: { code: 'insecure-context' } });
+    expect(webmcp.issues.map((i) => i.code)).toEqual(['insecure-context']);
+    expect(webmcp.tools).toEqual([]);
+  });
+
+  it('reports cross-origin-hidden when iframes on other origins exist and fromOrigins is empty', async () => {
+    document.body.innerHTML =
+      '<iframe src="https://other.example/frame.html"></iframe><iframe src="/same.html"></iframe>';
+    fake.register({ name: 't', description: 't' });
+    const webmcp = createWebMCP();
+    await flush();
+    expect(webmcp.issues.map((i) => i.code)).toEqual(['cross-origin-hidden']);
+  });
+
+  it('does not report cross-origin-hidden for same-origin iframes or with fromOrigins', async () => {
+    document.body.innerHTML = '<iframe src="/same.html"></iframe><iframe srcdoc="x"></iframe>';
+    fake.register({ name: 't', description: 't' });
+    const webmcp = createWebMCP();
+    await flush();
+    expect(webmcp.issues).toEqual([]);
+    webmcp.destroy();
+    document.body.innerHTML = '<iframe src="https://other.example/frame.html"></iframe>';
+    const withOrigins = createWebMCP({ fromOrigins: ['https://other.example'] });
+    await flush();
+    expect(withOrigins.issues).toEqual([]);
+  });
+
+  it('forwards toolactivated and toolcancel as activity', async () => {
+    const webmcp = createWebMCP();
+    const listener = vi.fn();
+    webmcp.onActivity(listener);
+    fake.activate('toolactivated', 'search');
+    fake.activate('toolcancel', 'search');
+    expect(listener.mock.calls.map((c) => c[0])).toEqual([
+      { type: 'activated', toolName: 'search' },
+      { type: 'cancelled', toolName: 'search' },
+    ]);
+  });
+
+  it('a throwing listener does not break the others and is rethrown asynchronously', async () => {
+    const rethrown: (() => void)[] = [];
+    vi.stubGlobal('queueMicrotask', (task: () => void) => rethrown.push(task));
+    const webmcp = createWebMCP();
+    await flush();
+    const good = vi.fn();
+    webmcp.onToolsChange(() => {
+      throw new Error('listener bug');
+    });
+    webmcp.onToolsChange(good);
+    fake.register({ name: 't', description: 't' });
+    await flush();
+    expect(good).toHaveBeenCalledTimes(1);
+    expect(rethrown).toHaveLength(1);
+    expect(() => rethrown[0]?.()).toThrow('listener bug');
+  });
+
+  it('getNativeTool returns the native object for a current id only', async () => {
+    fake.register({ name: 't', description: 'v1' });
+    const webmcp = createWebMCP();
+    await flush();
+    const native = webmcp.getNativeTool('0:t:1');
+    expect(native?.name).toBe('t');
+    fake.register({ name: 't', description: 'v2' });
+    await flush();
+    expect(webmcp.getNativeTool('0:t:1')).toBeUndefined();
+    expect(webmcp.getNativeTool('0:t:2')?.description).toBe('v2');
+  });
+
+  it('logs each issue once in debug mode', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const webmcp = createWebMCP({ debug: true });
+    await flush();
+    fake.register({ name: 't', description: 't' });
+    await flush();
+    fake.unregister('t');
+    await flush();
+    expect(webmcp.issues.map((i) => i.code)).toEqual(['no-tools']);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('no-tools');
+    expect(warn.mock.calls[0]?.[0]).toContain('The page exposes no tools, or is still registering them.');
+    warn.mockRestore();
+  });
+
+  it('does not log without debug', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    createWebMCP();
+    await flush();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});
+
+describe('shared instance', () => {
+  it('returns the same instance and reports the ignored options', async () => {
+    const first = createWebMCP({ debounceMs: 50 });
+    const second = createWebMCP({ debounceMs: 50, scope: 'local', debug: true });
+    expect(second).toBe(first);
+    const issue = first.issues.find((i) => i.code === 'multiple-instances');
+    expect(issue?.severity).toBe('warning');
+    expect(issue?.hint).toBe(
+      'The library was injected more than once. Reusing the existing instance; options of the second call were ignored: `scope`, `debug`',
+    );
+  });
+
+  it('names no options when they match', () => {
+    createWebMCP();
+    const webmcp = createWebMCP();
+    expect(webmcp.issues.find((i) => i.code === 'multiple-instances')?.hint).toMatch(/ignored: none$/);
+  });
+
+  it('destroy ends the instance for every holder; the next call creates a fresh one', async () => {
+    fake.register({ name: 't', description: 't' });
+    const first = createWebMCP();
+    await flush();
+    const listener = vi.fn();
+    first.onToolsChange(listener);
+    first.destroy();
+    expect(first.tools).toEqual([]);
+    const before = fake.getToolsCalls;
+    fake.register({ name: 'u', description: 'u' });
+    await flush();
+    expect(listener).not.toHaveBeenCalled();
+    expect(fake.getToolsCalls).toBe(before);
+    const second = createWebMCP();
+    expect(second).not.toBe(first);
+    await flush();
+    expect(second.tools.map((t) => t.name)).toEqual(['t', 'u']);
+    expect(second.issues).toEqual([]);
+  });
+});
