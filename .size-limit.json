@@ -7,6 +7,7 @@
     "gzip": true,
     "limit": "4 kB"
   },
+  { "name": "/utils", "path": "dist/utils/index.js", "gzip": true, "limit": "2 kB" },
   { "name": "/extension", "path": "dist/extension/index.js", "gzip": true, "limit": "5.5 kB" },
   { "name": "IIFE (core + exposeWebMCP)", "path": "dist/webmcp-consumer.iife.js", "gzip": true, "limit": "6.5 kB" }
 ]

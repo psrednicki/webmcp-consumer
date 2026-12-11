@@ -14,6 +14,14 @@ import {
 } from 'webmcp-consumer';
 import { type DiagnoseReport, diagnoseTab, explainChromeError } from 'webmcp-consumer/extension';
 import { type Channel, createRemoteWebMCP, exposeWebMCP, type RemoteWebMCPConsumer } from 'webmcp-consumer/rpc';
+import {
+  needsConfirmation,
+  type OpenAIToolDefinition,
+  spotlight,
+  type ToolDefinitions,
+  toToolDefinitions,
+  truncate,
+} from 'webmcp-consumer/utils';
 
 const options: CreateWebMCPOptions = { scope: 'local', fromOrigins: ['https://widget.example'], debounceMs: 50 };
 
@@ -68,4 +76,18 @@ export function rpc(webmcp: WebMCPConsumer, port: MessagePort): RemoteWebMCPCons
 export async function extension(tabId: number): Promise<string[]> {
   const report: DiagnoseReport = await diagnoseTab(tabId);
   return [...report.issues, explainChromeError(new Error('x'))].map((issue) => issue.hint);
+}
+
+export async function utils(webmcp: WebMCPConsumer, name: string): Promise<string[]> {
+  const { definitions, idByName }: ToolDefinitions<'anthropic'> = toToolDefinitions(webmcp.tools, 'anthropic');
+  const required: string[] | undefined = definitions[0]?.input_schema.required;
+  const functions: OpenAIToolDefinition[] = toToolDefinitions(webmcp.tools, 'openai').definitions;
+  // @ts-expect-error unknown format
+  toToolDefinitions(webmcp.tools, 'gemini');
+  const id = idByName[name];
+  const tool = webmcp.tools.find((candidate) => candidate.id === id);
+  if (!id || !tool || needsConfirmation(tool, { allow: ({ origin }) => origin === location.origin })) return [];
+  const result = await webmcp.execute(id).result;
+  const { text, instruction } = spotlight(truncate(result, 4_000), { mode: 'marker' });
+  return [text, instruction, ...(required ?? []), ...functions.map((fn) => fn.name)];
 }

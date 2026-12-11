@@ -26,7 +26,7 @@
 | # | Decision |
 |---|---|
 | P17 | GitHub repository **`psrednicki/webmcp-consumer`**, public from the first push. LICENSE: MIT, © 2026 Patryk Średnicki. CODEOWNERS: `@psrednicki` |
-| P18 | **0.1.0 = core + `/rpc` + `/extension`.** `/utils` and `/validate` move to **0.2.0** |
+| P18 | **0.1.0 = core + `/rpc` + `/extension`.** `/utils` and `/validate` move to **0.2.0** (changed for `/utils` by P35) |
 | P19 | Step 1b is **phased**: minimal repo standard now (community files, Biome, lefthook + commitlint, changesets, basic CI); api-extractor, TypeDoc, size-limit, knip, coverage threshold, CodeQL, Scorecard and Renovate come after step 3 (core) |
 | P20 | `timeout` is **`retriable: false`**: the tool may have run. `retriable: true` only where the tool certainly did not run (`invalid-state`) |
 | P21 | Default **`timeoutMs` = 60 000**; `timeoutMs: Infinity` disables the limit |
@@ -49,6 +49,15 @@
 | P33 | Chrome 157 compat: `UnknownError` from `executeTool` maps to **`tool-failed`** with the original `cause`. Stale tools are detected by our own definition-version check, not by `NotFoundError` (157 runs stale `Tool` objects, S10) |
 | P34 | **Arrays are accepted as input**, as Chrome does (S13). `invalid-input` covers input that is not a JSON object or array |
 
+## Owner decisions — `/utils` (2026-12-12)
+
+| # | Decision |
+|---|---|
+| P35 | **`/utils` ships in the first release**, 0.1.0, next to the core, `/rpc` and `/extension` (changes P18): nothing is published yet, and `master` is what gets released. `/validate` stays in 0.2.0 |
+| P36 | The **`'openai'`** format is the **Responses API** shape, with an explicit `strict: false` |
+| P37 | `needsConfirmation` returns a boolean; its policy is **`{ allow?(tool) }`**, which never overrides `consequentialHint` |
+| P38 | `truncate` and `spotlight` take a **`ToolResult` or a string** and return text: `truncate` a string, `spotlight` **`{ text, instruction }`**, with the instruction meant for the system prompt |
+
 ## Technical decisions (recommendations)
 
 | # | Decision | Rationale |
@@ -68,7 +77,7 @@
 ## Open questions
 
 None. Resolved on 2026-12-11: the npm name (P11), multiple frames (P12, P13; confirm with spike S2),
-`/rpc` and `/extension` in 0.1.0, `/utils` and `/validate` in 0.2.0 (P18), first publish (P28).
+`/rpc`, `/extension` and `/utils` in 0.1.0, `/validate` in 0.2.0 (P18, P35), first publish (P28).
 
 ## Spikes (before writing code, ~1–2 days)
 
@@ -174,7 +183,7 @@ service-worker suspension) are **not our spikes** — they go into the integrati
 - **M1 — core:** `createWebMCP()` (support, list, changes, execute/cancel/timeout, compat) + `WebMCPIssue` and core codes + IIFE + unit and e2e tests.
 - **M2 — add-ons:** `/rpc` (with `no-receiver` / `channel-timeout` / `channel-closed`; `exposeWebMCP` joins the IIFE), `/extension` (`diagnoseTab`, `explainChromeError`); deferred repo tooling (P19).
 - **M3 — examples and 0.1.0:** minimal extension in `examples/` (vanilla, no UI framework), README with integration recipes, npm release.
-- **M4 — 0.2.0:** `/utils`, `/validate` (P18).
+- **M4 — 0.2.0:** `/validate` (P18). `/utils` is done and ships in 0.1.0 (P35).
 - **Later:** MCP-B polyfill (MAIN-world bridge), cross-origin `fromOrigins` in examples, a CJS build if users ask for it.
 
 ## Risks

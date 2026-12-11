@@ -11,7 +11,8 @@ permissions, messaging, UI and the model loop stay yours.
 - No UI, no framework, no runtime dependencies in the core.
 - The core never touches `chrome.*`: it runs in a content script, the page itself, an iframe or Playwright.
 - Optional subpaths: `webmcp-consumer/rpc` (use the tools from a side panel or service worker over a channel you
-  provide) and `webmcp-consumer/extension` (read-only diagnostics for your manifest and the tab).
+  provide), `webmcp-consumer/extension` (read-only diagnostics for your manifest and the tab) and
+  `webmcp-consumer/utils` (tool definitions for model APIs, confirmation rule, safe result text).
 
 > **Status:** 0.x, not yet published to npm. WebMCP is still experimental in Chrome, and the API can change until it
 > ships without a flag or origin trial.
@@ -221,6 +222,63 @@ try {
 `diagnoseTab()` reads your manifest, the tab and your permissions, and probes the tab for the library. It only reads:
 it never changes permissions or injects your scripts. The hints quote the manifest entry to add.
 
+## Use the tools with a model (`/utils`)
+
+`webmcp-consumer/utils` has pure helpers for your own model loop. It has no SDK inside and runs anywhere, also in a
+side panel with the tools of a remote instance. A loop with the Anthropic SDK:
+
+```js
+import { needsConfirmation, spotlight, toToolDefinitions, truncate } from 'webmcp-consumer/utils';
+
+// `webmcp` comes from createWebMCP() or createRemoteWebMCP(); `anthropic` and `askUser` are yours.
+async function ask(question) {
+  const tools = webmcp.tools;
+  const { definitions, idByName } = toToolDefinitions(tools, 'anthropic');
+  const { instruction } = spotlight('', { mode: 'marker' }); // the same for every result
+  const messages = [{ role: 'user', content: question }];
+
+  async function run({ name, input }) {
+    const tool = tools.find((t) => t.id === idByName[name]);
+    if (!tool) return `There is no tool named ${name}.`;
+    if (needsConfirmation(tool) && !(await askUser(tool, input))) return 'The user declined this call.';
+    const result = await webmcp.execute(tool.id, input).result;
+    return spotlight(truncate(result), { mode: 'marker' }).text;
+  }
+
+  for (let round = 0; round < 20; round++) {
+    const response = await anthropic.messages.create({
+      model: 'claude-opus-5-5',
+      max_tokens: 16_000,
+      system: instruction,
+      tools: definitions,
+      messages,
+    });
+    if (response.stop_reason !== 'tool_use') return response;
+    messages.push({ role: 'assistant', content: response.content });
+    const results = [];
+    for (const block of response.content) {
+      if (block.type !== 'tool_use') continue;
+      results.push({ type: 'tool_result', tool_use_id: block.id, content: await run(block) });
+    }
+    messages.push({ role: 'user', content: results });
+  }
+  throw new Error('Too many rounds.');
+}
+```
+
+- `toToolDefinitions(tools, format)` supports `'anthropic'`, `'openai'` (Responses API), `'mcp'` and a neutral
+  `'json-schema'`. It rewrites names the format does not allow (`shop.search` → `shop_search`), gives a repeated name a
+  suffix (`search_2`) and fills a missing `inputSchema`. Always run a call by `idByName[name]`: by name, a tool of
+  another frame would lose to the local one.
+- Names and ids belong to one list. After a navigation or a tool change, old ids give `not-found`; build new
+  definitions for the next conversation.
+- `needsConfirmation(tool, { allow })` is `false` for `readOnlyHint` tools and for those your `allow(tool)` accepts
+  (for example "always allow on this site"). Tools with `consequentialHint` always need a confirmation. These hints come
+  from the page, so a hostile page can lie.
+- `truncate(result, maxChars = 8000)` and `spotlight(result, { mode })` take a result or a string. Truncate first.
+  `spotlight` returns the marked `text` for the tool result and an `instruction` for the system prompt. It lowers the
+  risk of prompt injection; it does not remove it.
+
 ## Example
 
 [`examples/minimal-extension`](examples/minimal-extension): a content script with `createWebMCP()` and
@@ -279,7 +337,8 @@ blocks. The browser does not validate input against `inputSchema` either. Input 
 is planned for 0.2.0 (`webmcp-consumer/validate`).
 
 **Why does a tool name appear twice?** Names are unique only within one document. With `scope: 'all'` you also see
-the tools of same-origin frames; run such tools by `id`, or use `scope: 'local'`.
+the tools of same-origin frames; run such tools by `id`, or use `scope: 'local'`. For a model, `toToolDefinitions()`
+gives each one its own name.
 
 **What happens when a tool navigates the page?** The call resolves with `status: 'navigated'`. The tool may have
 run; the page's tools are gone with the old document, so refresh the list (a new content script runs on the new
