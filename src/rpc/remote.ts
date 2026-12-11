@@ -32,6 +32,23 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+/**
+ * Why an input cannot cross the channel, if it cannot. Checked here, so that a bad input fails only its own call
+ * (as in the core) and is not taken for a closed channel when `send` throws.
+ */
+function invalidInput(input: unknown): string | undefined {
+  if (input === undefined) return undefined;
+  if (typeof input !== 'object' || input === null) {
+    return `The input must be a JSON object or array, not ${input === null ? 'null' : typeof input}.`;
+  }
+  try {
+    JSON.stringify(input);
+    return undefined;
+  } catch (error) {
+    return `The input is not serializable as JSON: ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
 type RemoteCall = {
   settle(result: ToolResult): void;
   /** Sends the call once the other side has answered `ready`. */
@@ -115,6 +132,8 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
 
   /** Makes the channel unusable: support, issues, calls in flight and waiting calls all report `issue`. */
   const fail = (issue: WebMCPIssue): void => {
+    // A close after a failed connect is still `no-receiver`: report it once.
+    const repeated = !support.supported && support.issue.code === issue.code;
     support = { supported: false, issue };
     if (!issues.some((i) => i.code === issue.code)) issues = [...issues, issue];
     const pending = [...calls.values(), ...waiting];
@@ -122,7 +141,7 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
     waiting.clear();
     for (const call of pending) call.settle(resultOf(issue));
     markReady();
-    emit(issueListeners, issue);
+    if (!repeated) emit(issueListeners, issue);
   };
 
   const end = (code: RpcIssueCode, text?: string): void => {
@@ -229,6 +248,7 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
     let callId: number | undefined;
     let done = false;
     let backstop: ReturnType<typeof setTimeout> | undefined;
+    let waitTimer: ReturnType<typeof setTimeout> | undefined;
     let resolveResult!: (result: ToolResult<T>) => void;
     const result = new Promise<ToolResult<T>>((resolve) => {
       resolveResult = resolve;
@@ -238,6 +258,7 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
       if (done) return;
       done = true;
       clearTimeout(backstop);
+      clearTimeout(waitTimer);
       signal?.removeEventListener('abort', onSignal);
       waiting.delete(call);
       if (callId !== undefined) calls.delete(callId);
@@ -253,6 +274,7 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
 
     const start = (): void => {
       if (done) return;
+      clearTimeout(waitTimer);
       if (!support.supported) {
         settle(resultOf(support.issue));
         return;
@@ -282,15 +304,27 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
     };
     const call: RemoteCall = { settle, start };
 
+    const badInput = invalidInput(input);
     if (signal?.aborted) {
       cancel();
+    } else if (badInput) {
+      settle(errorResult('invalid-input', { message: badInput }));
     } else if (ended) {
       settle(ended.code === 'cancelled' ? errorResult('cancelled', { message: ended.message }) : resultOf(ended));
     } else {
       signal?.addEventListener('abort', onSignal, { once: true });
       // After a failed connect (`ready` resolved without a list), `start` reports the support issue.
       if (isReady) start();
-      else waiting.add(call);
+      else {
+        waiting.add(call);
+        // The timeout counts from the call (P22), also while the other side has not sent its list yet.
+        if (Number.isFinite(timeoutMs)) {
+          waitTimer = setTimeout(
+            () => settle(errorResult('timeout', { message: `The tool did not respond within ${timeoutMs} ms.` })),
+            Math.max(0, timeoutMs),
+          );
+        }
+      }
     }
     return { result, cancel };
   };

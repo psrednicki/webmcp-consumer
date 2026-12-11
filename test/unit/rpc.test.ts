@@ -205,6 +205,18 @@ describe('createRemoteWebMCP over exposeWebMCP', () => {
     );
   });
 
+  it('rejects input that cannot cross the channel without ending the remote', async () => {
+    await remote.ready;
+    await expect(remote.execute('echo', 'text' as never).result).resolves.toMatchObject({
+      error: { code: 'invalid-input', message: 'The input must be a JSON object or array, not string.' },
+    });
+    await expect(remote.execute('echo', { n: 1n } as never).result).resolves.toMatchObject({
+      error: { code: 'invalid-input' },
+    });
+    expect(remote.support).toEqual({ supported: true });
+    await expect(remote.execute('echo', { ok: true }).result).resolves.toMatchObject({ status: 'success' });
+  });
+
   it('settles calls in flight as channel-closed when the channel closes', async () => {
     await remote.ready;
     const issues: string[] = [];
@@ -293,6 +305,27 @@ describe('createRemoteWebMCP without a working page side', () => {
     expect(issues).toEqual(['no-receiver']);
     await expect(call.result).resolves.toMatchObject({ error: { code: 'no-receiver', retriable: false } });
     await expect(r.execute('echo').result).resolves.toMatchObject({ error: { code: 'no-receiver' } });
+    r.destroy();
+  });
+
+  it('reports no-receiver once when the channel closes after the connect timeout', async () => {
+    const link2 = connect();
+    const r = createRemoteWebMCP(link2.remote, { channelTimeoutMs: 20 });
+    const issues: string[] = [];
+    r.onIssue((i) => issues.push(i.code));
+    await r.ready;
+    link2.close();
+    await tick(20);
+    expect(issues).toEqual(['no-receiver']);
+    expect(r.issues.map((i) => i.code)).toEqual(['no-receiver']);
+  });
+
+  it('the timeout counts from the call while the list has not arrived (P22)', async () => {
+    const m = manual();
+    const r = createRemoteWebMCP(m.channel, { channelTimeoutMs: 500 });
+    const result = await r.execute('echo', {}, { timeoutMs: 20 }).result;
+    expect(result).toMatchObject({ error: { code: 'timeout', retriable: false } });
+    expect(m.sent.some((msg) => (msg as { type: string }).type === 'execute')).toBe(false);
     r.destroy();
   });
 
