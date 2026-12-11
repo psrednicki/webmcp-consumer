@@ -70,7 +70,8 @@ const EXPECTED_HINTS: Record<CoreIssueCode, string> = {
     'The tool is gone or its definition changed (unregistered, re-registered or the page reloaded). Refresh the list.',
   'ambiguous-name': 'Several frames expose a tool with this name. Call it by id:',
   'invalid-input': 'Pass a plain JSON object or array as input.',
-  'tool-failed': "The page's tool threw or returned a non-serializable result.",
+  'tool-failed':
+    "The page's tool threw or returned a non-serializable result. Check the input against the tool's `inputSchema`. Chrome logs the tool's own error in the page's console.",
   timeout: 'The tool did not respond within `timeoutMs`. It may still have run; check before retrying.',
   cancelled: 'The call was cancelled by the caller.',
   'invalid-state': 'The document is not active (e.g. in the bfcache). Retry when the page is active again.',
