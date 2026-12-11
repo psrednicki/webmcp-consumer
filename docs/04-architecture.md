@@ -1,0 +1,209 @@
+# 04 — Architecture
+
+## Scope (decided 2026-12-10)
+
+The library **only handles WebMCP on the page**. The client is an extension author (or any other agent author)
+who decides everything extension-related.
+
+| The library does | The client (extension author) does |
+|---|---|
+| detect WebMCP support and the reason when missing | manifest, permissions, `activeTab` / host permissions |
+| read tools and serialize them to plain objects | inject the script (content script, `executeScript`, `registerContentScripts`) |
+| track changes (`toolchange`, debounce, diff) | messaging with side panel / background (ports, messages) |
+| execute a tool with timeout and cancellation | multi-tab state, service worker, storage |
+| normalize results, navigations and errors | UI, confirmations, LLM loop |
+| compat across Chrome versions | choice of framework |
+| pure helpers: annotations, spotlighting, validation, schema formats | |
+
+Principles:
+- **Read and execute only.** The library never registers tools (`registerTool`); it uses those the page already has.
+- **Actionable errors.** Every problem (missing API, manifest, permissions, missing content script, page policy) is a
+  `WebMCPIssue` with a code and a hint. Details: [06-errors-and-diagnostics.md](06-errors-and-diagnostics.md).
+- **No `chrome.*` in the core** — runs in any context with a `document` (content script, page, iframe, Playwright).
+  Exception: the optional `/extension` subpath, which only **reads** extension state to diagnose the integration.
+- **No UI, no framework**, zero runtime dependencies in the core.
+- Everything the library returns is **serializable** as plain JSON (can be sent via `postMessage` / `chrome.runtime`).
+- The demo extension lives next to it in the repo (`examples/`) and is not part of the package.
+
+## Package layout
+
+Package name: **`webmcp-consumer`** (decided 2026-12-11).
+
+```
+webmcp-consumer             core: createWebMCP() — runs in the page context
+webmcp-consumer/rpc         optional: expose / call remotely over any message channel (no chrome.*)
+webmcp-consumer/utils       0.2.0, optional: pure helpers (annotations, spotlighting, truncation, schema formats)
+webmcp-consumer/validate    0.2.0, optional: inputSchema validation (peer: @cfworker/json-schema — Ajv does not work in MV3)
+webmcp-consumer/extension   optional: integration diagnostics — diagnoseTab(tabId), explainChromeError(err); read-only chrome.*
+webmcp-consumer/iife        dist/webmcp-consumer.iife.js — core + exposeWebMCP, sets globalThis.WebMCPConsumer;
+                            for executeScript({ files }) and page.addScriptTag
+```
+Formats: ESM with `.d.ts` for every subpath, plus the IIFE file. No CJS (decided 2026-12-11; adding it later would
+not break anyone, removing it would).
+
+## Core API
+
+```ts
+import { createWebMCP, type WebMCPConsumer } from 'webmcp-consumer';
+
+const webmcp: WebMCPConsumer = createWebMCP({
+  scope: 'all',           // 'all' (default): every tool getTools() returns; 'local': only tools of this frame
+  fromOrigins: [],        // optional cross-origin tools
+  debounceMs: 100,        // coalesce toolchange bursts
+  debug: false,           // true = log each issue once to the console, with its hint
+});
+
+webmcp.support;           // { supported: true } | { supported: false, issue: WebMCPIssue }
+webmcp.issues;            // WebMCPIssue[] — current problems and info (e.g. no-tools, cross-origin-hidden)
+webmcp.onIssue(issue => {});
+
+await webmcp.ready;       // first tool list loaded; never rejects (check support)
+
+webmcp.tools;             // ToolDescriptor[] — plain objects, ready to send
+
+const off = webmcp.onToolsChange(({ tools, added, removed, changed }) => { /* client forwards them */ });
+
+const call = webmcp.execute('search_products', { query: 'shoes' }, { timeoutMs: 30_000 });
+call.cancel();
+const result = await call.result;
+// { status: 'success', data, raw }
+// { status: 'navigated' }        — executeTool returned null, or the document unloaded during the call
+// { status: 'error', error: WebMCPIssue & { retriable: boolean } }
+
+webmcp.onActivity(e => {});  // { type: 'activated' | 'cancelled', toolName } — tools of this document, any caller
+webmcp.getNativeTool(id);    // escape hatch: WebMCP.Tool | undefined (the newest native object for that id)
+webmcp.destroy();            // removes listeners, cancels in-flight calls
+```
+
+Semantics:
+- `support` holds the synchronous checks made at creation. Problems that only `getTools()` reveals
+  (`permissions-policy`, `invalid-option`) update it later and are also emitted through `onIssue`.
+- `ready` resolves after the first list read plus one debounce window, or at once when WebMCP is unsupported.
+  It never rejects.
+- `issues` holds current issues only: `no-tools` disappears when tools appear. Consumers cannot see
+  `waitForToolsUntil` (docs/01), so `no-tools` right after `ready` may be transient (spike S4).
+- `onToolsChange` fires on changes only; read `tools` after `ready` for the initial list.
+- `execute()` waits for `ready` before resolving the id or name, so a call made right after `createWebMCP()` does not
+  fail with `not-found`. The timeout counts from the call (P22).
+- `timeoutMs` defaults to 60 000; `Infinity` disables it (P21). A `timeout` is not retriable: the tool may have run (P20).
+
+### `ToolDescriptor`
+```ts
+type ToolDescriptor = {
+  id: string;             // frame + name + definition version, e.g. "0:search:1" — opaque, do not parse
+  name: string;
+  title?: string;         // omitted when the page gave none
+  description: string;
+  inputSchema?: JsonObject;   // parsed JSON Schema, plain JSON
+  outputSchema?: JsonObject;
+  annotations: {          // spec names: hints from the page, not guarantees
+    readOnlyHint: boolean;
+    untrustedContentHint: boolean;
+    consequentialHint: boolean;
+    debugging: boolean;
+  };
+  origin: string;
+  local: boolean;         // registered by this frame (source === window)
+  kind?: 'imperative' | 'declarative';  // if it can be determined (spike S5)
+};
+```
+
+### Ids, changes and name resolution (decided 2026-12-11)
+`getTools()` returns new `Tool` objects on every call and keeps the registration id internal (docs/01), so object
+identity cannot track a registration. Instead:
+- **Slot** = frame + name. Frames are numbered per instance: `0` is this frame; other frames are numbered in order of
+  discovery, keyed by `source ?? window` (spike S10 confirms that this object is stable across calls).
+- **Version** = a counter per slot that goes up when the definition changes (title, description, schemas,
+  annotations, origin). A re-registration with an identical definition keeps its version.
+- **`id`** = slot + version. `onToolsChange` reports new slots in `added`, vanished slots in `removed`
+  and new versions of a slot in `changed` as `{ before, after }` pairs.
+- **`execute(id)`** runs exactly that definition; a stale version gives `not-found` ("refresh the list").
+  An agent that planned a call with the old schema does not silently call the new one.
+- **`execute(name)`** runs the current definition: the local tool with that name, else the only tool with that name,
+  else `ambiguous-name` (the error lists the candidate ids).
+- **`scope: 'local'`** lists only this frame's tools. Use it when the client injects the library into every frame:
+  each instance then reports its own tools and nothing is duplicated. Otherwise inject into the top frame only and
+  keep `'all'`. Spike S2 confirms that the top frame can execute tools of same-origin iframes.
+
+### Errors
+Full catalog of codes and hints: [06-errors-and-diagnostics.md](06-errors-and-diagnostics.md).
+
+### Internals
+- Each list read maps native `Tool` objects to slots and keeps the **newest** native object per slot in page memory:
+  `executeTool` needs it and `JSON.stringify(tool)` yields `{}`. `getNativeTool(id)` returns it.
+- `toolchange` → debounce → full `getTools()` → diff by slot and definition fingerprint.
+- If `executeTool` rejects with `NotFoundError` while the definition is unchanged (a re-registration raced the call),
+  the library re-reads the list once and retries. `NotFoundError` means the tool did not run, so this is safe.
+- Timeout and cancel abort the `signal` passed to `executeTool` with reasons the library recognizes, so `timeout` and
+  `cancelled` are told apart from `aborted` (target document unloaded). `result` settles on timeout even if the page
+  ignores the signal.
+- On `pagehide` the library settles calls still in flight as `{ status: 'navigated' }`, so `/rpc` can deliver them
+  before the content script goes away (spike S12).
+- Compat layer (Chrome ≥ 157): `source ?? window`; `== null` checks, because 157–159 return `undefined` where 160+
+  returns `null`; an empty `title` is omitted; the result string goes through `JSON.parse` with a safe fallback;
+  `null` → `navigated`.
+- Listeners use `addEventListener` only — never `ontoolchange = …`, which would replace the page's or another
+  consumer's handler.
+- Idempotent under repeated injection: one shared instance per frame (global marker). A second `createWebMCP()` returns
+  it and reports `multiple-instances`, naming any options that were ignored. `destroy()` ends the shared instance for
+  every holder; the next `createWebMCP()` creates a fresh one.
+- In the MAIN world a page polyfill could define `document.modelContext`; v1 neither detects nor supports that case.
+  Page polyfills are invisible from the ISOLATED world.
+
+## `/extension` — integration diagnostics (optional)
+
+```ts
+// client's service worker / side panel / popup
+import { diagnoseTab, explainChromeError } from 'webmcp-consumer/extension';
+
+const report = await diagnoseTab(tabId);
+// { ok: false, issues: [{ code: 'missing-host-permission', hint: 'Add to manifest: "host_permissions": ["https://shop.example/*"] or use activeTab' }] }
+
+try { await chrome.tabs.sendMessage(tabId, msg); }
+catch (e) { console.warn(explainChromeError(e).hint); }   // e.g. "no content script in this tab"
+```
+Checks (read-only): tab URL (unavailable without `tabs`, a host permission or `activeTab`), restricted URL,
+`file://` access, manifest (`scripting`, host permissions, `content_scripts.matches`, `minimum_chrome_version`),
+granted permissions, and finally a probe in the tab: is the library loaded and what is its `support`.
+
+## `/rpc` — optional, transport-agnostic
+
+Every extension author ends up writing "send the tool list to the panel and execute from the panel". We provide it in a form
+that **does not know `chrome.*`** — the client supplies the channel:
+
+```ts
+type Channel = {
+  send(msg: unknown): void;
+  onMessage(cb: (msg: unknown) => void): () => void;
+  onClose?(cb: () => void): () => void;   // optional, e.g. chrome.runtime.Port.onDisconnect
+};
+
+// content script
+import { exposeWebMCP } from 'webmcp-consumer/rpc';
+exposeWebMCP(webmcp, channel);               // e.g. a channel built on chrome.runtime.Port
+
+// side panel / background
+import { createRemoteWebMCP, type RemoteWebMCPConsumer } from 'webmcp-consumer/rpc';
+const remote: RemoteWebMCPConsumer = createRemoteWebMCP(channel);
+```
+`RemoteWebMCPConsumer` is the core API without `getNativeTool`. `support`, `issues` and `tools` are snapshots sent by
+the other side and are filled once `ready` resolves; `execute`, `cancel`, `onToolsChange`, `onIssue` and `onActivity`
+go over the channel. If the channel closes while calls are in flight, they settle with `channel-closed`
+(calls settled as `navigated` on `pagehide` arrive before the close).
+Versioned protocol (`v: 1`), messages are plain JSON objects. A `chrome.runtime.Port` channel example lives only in docs/demo.
+
+## `/utils` — pure functions (0.2.0, P18)
+- `needsConfirmation(tool, policy?)` — defaults follow Google's example: `!readOnlyHint` → yes, `consequentialHint` → always.
+- `spotlight(result, { mode: 'marker' | 'base64' })` — for `untrustedContentHint`.
+- `truncate(result, maxChars = 8000)`.
+- `toToolDefinitions(tools, format: 'json-schema' | 'anthropic' | 'openai' | 'mcp')` → `{ definitions, idByName }` —
+  data shape only, no SDKs. Formats stricter than WebMCP get rewritten names (OpenAI: `^[a-zA-Z0-9_-]{1,64}$`, while
+  WebMCP allows `.` and 128 characters), collisions get a suffix, and `idByName` maps each model-facing name back to
+  the tool id. A missing `inputSchema` becomes `{ type: 'object', properties: {} }`.
+
+## Tests
+- Unit (vitest + a fake `document.modelContext`): diff, debounce, compat, error mapping, rpc.
+- E2E (Playwright + Chrome for Testing stable and beta, with WebMCP enabled): test pages — imperative, declarative,
+  same/cross-origin iframes, navigation, registration bursts. The core is testable **without an extension**
+  (`page.addScriptTag` with the IIFE).
+- The demo extension in `examples/` serves as an integration test, not a product.
