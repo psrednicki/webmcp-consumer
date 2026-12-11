@@ -43,6 +43,7 @@
     "build": "tsdown",
     "test": "vitest run",
     "test:types": "vitest run --typecheck.only",
+    "test:compat": "pnpm --package=typescript@5.0.4 dlx tsc -p test/compat && pnpm --package=typescript@6.0.3 dlx tsc -p test/compat && pnpm --package=typescript@7.0.2 dlx tsc -p test/compat",
     "test:e2e": "playwright test",
     "e2e:install": "node e2e/install-browsers.ts",
     "lint": "biome check .",
