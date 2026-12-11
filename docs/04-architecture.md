@@ -166,6 +166,14 @@ catch (e) { console.warn(explainChromeError(e).hint); }   // e.g. "no content sc
 Checks (read-only): tab URL (unavailable without `tabs`, a host permission or `activeTab`), restricted URL,
 `file://` access, manifest (`scripting`, host permissions, `content_scripts.matches`, `minimum_chrome_version`),
 granted permissions, and finally a probe in the tab: is the library loaded and what is its `support`.
+`DiagnoseReport` is `{ ok, issues, url?, chromeVersion }`: `ok` is `false` when any issue is an error. The probe
+(`scripting.executeScript({ func })`, ISOLATED world) reads the frame's global marker
+`Symbol.for('webmcp-consumer.instance')`, which holds a marker version (`v: 1`, a mismatch is `protocol-mismatch`)
+and the instance's `support`. The marker exists only while an instance does, so a client's content script should
+create its instance when it loads. `explainChromeError` returns `no-receiver` and `protocol-mismatch` with the
+`/rpc` hints and `unknown-error` with the core hint, so `/extension` imports those tables (the core never imports
+`/extension`). Its unit and type tests use `tsconfig.extension.json` (a separate vitest project), so the core
+tsconfig never sees chrome types.
 
 ## `/rpc` — optional, transport-agnostic
 
