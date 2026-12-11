@@ -108,9 +108,13 @@ export function exposeWebMCP(webmcp: RemoteWebMCPConsumer, channel: Channel): ()
   // Report calls in flight before the channel closes (spike S12). The core settles them as `navigated` on
   // `pagehide` too, but this does not depend on the order of the two listeners.
   const onPageHide = (): void => {
-    const pending = [...calls.keys()];
+    const pending = [...calls];
     calls.clear();
-    for (const callId of pending) sendResult(callId, { status: 'navigated' });
+    for (const [callId, call] of pending) {
+      sendResult(callId, { status: 'navigated' });
+      // A no-op for core calls, which settle and abort on their own `pagehide`; needed when `webmcp` is a remote.
+      call.cancel();
+    }
   };
 
   const offs = [
