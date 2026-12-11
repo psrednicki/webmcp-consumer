@@ -5,6 +5,7 @@
 import { getModelContext } from './compat';
 import { type ExecuteContext, executeTool, type InflightCall } from './execute';
 import { createIssue, mapGetToolsError } from './issues';
+import { emit, subscribe } from './listeners';
 import { detectSupport } from './support';
 import { ToolRegistry } from './tools';
 import type {
@@ -34,26 +35,6 @@ type Shared = {
 type GlobalWithMarker = { [INSTANCE_KEY]?: Shared };
 
 const LOG_PREFIX = '[webmcp-consumer]';
-
-/** Calls every listener; a throwing listener does not break the others or the library. */
-function emit<T>(listeners: Set<(value: T) => void>, value: T): void {
-  for (const listener of [...listeners]) {
-    try {
-      listener(value);
-    } catch (error) {
-      queueMicrotask(() => {
-        throw error;
-      });
-    }
-  }
-}
-
-function subscribe<T>(listeners: Set<T>, listener: T): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
