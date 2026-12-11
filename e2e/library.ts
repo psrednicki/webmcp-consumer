@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { cp, mkdtemp } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { Frame, Page } from '@playwright/test';
@@ -16,13 +16,20 @@ export async function injectLibrary(target: Page | Frame): Promise<void> {
 /**
  * Copies the core test extension (`e2e/extension`), the IIFE and the ESM build (`dist/`, for the service worker's
  * `/rpc` remote) into a fresh temporary folder and returns its path, so a content script (ISOLATED world) runs the
- * built library.
+ * built library. `patchManifest` may change the copied manifest (e.g. drop a permission).
  */
-export async function prepareCoreExtension(): Promise<string> {
+export async function prepareCoreExtension(
+  patchManifest?: (manifest: Record<string, unknown>) => Record<string, unknown>,
+): Promise<string> {
   if (!existsSync(IIFE_PATH)) throw new Error(`${IIFE_PATH} is missing. Run \`pnpm build\` before \`pnpm test:e2e\`.`);
   const dir = await mkdtemp(join(tmpdir(), 'webmcp-consumer-ext-'));
   await cp(resolve(import.meta.dirname, 'extension'), dir, { recursive: true });
   await cp(IIFE_PATH, join(dir, 'webmcp-consumer.iife.js'));
   await cp(dirname(IIFE_PATH), join(dir, 'dist'), { recursive: true });
+  if (patchManifest) {
+    const path = join(dir, 'manifest.json');
+    const manifest = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+    await writeFile(path, JSON.stringify(patchManifest(manifest), null, 2));
+  }
   return dir;
 }

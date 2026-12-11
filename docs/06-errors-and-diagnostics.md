@@ -78,42 +78,73 @@ call was in flight (spike S12). The tool may have run; the client should refresh
 | `channel-closed` | the channel closed (`Channel.onClose`) while calls were in flight | no | "The other side went away (navigation, tab closed, extension reloaded). The tool may have run; refresh the list before retrying." |
 | `protocol-mismatch` | a message with another protocol version (`v`) arrived | no | "Different library versions in the content script and the panel. Rebuild the extension." |
 
-## Catalog — `/extension` (`diagnoseTab(tabId)`)
+## Catalog — `/extension` (`diagnoseTab(tabId)`, `explainChromeError(err)`)
+
+`/extension` runs in the service worker, side panel or popup. It only reads (`tabs.get`, `runtime.getManifest`,
+`extension.isAllowedFileSchemeAccess`, `permissions.contains`, and a probe with `scripting.executeScript({ func })`
+that reads the library's global marker). It never injects the library, requests permissions or sends messages.
+
+| Code | Severity | When | Hint |
+|---|---|---|---|
+| `missing-host-permission` | error (warning when only a content script covers the page) | the tab's URL cannot be read, no `host_permissions` / `optional_host_permissions` / `activeTab` covers it, or Chrome says so | "Add a matching `host_permissions` entry to the manifest or use `activeTab`." plus the entry for the tab's origin, e.g. `"host_permissions": ["https://shop.example/*"]` |
+| `restricted-url` | error | `chrome://` and other browser schemes, other extensions, the Chrome Web Store, `view-source:`, a path ending in `.pdf` | "Extensions cannot access this page (`chrome://` and other browser pages, other extensions, the Chrome Web Store, `view-source:`, the PDF viewer). Use a regular web page." |
+| `file-access-disabled` | error | a `file://` tab and `isAllowedFileSchemeAccess()` is false | "Enable 'Allow access to file URLs' in the extension details (`chrome://extensions`)." |
+| `missing-permission` | warning | no `scripting` in `permissions` | "Add to manifest: `"permissions": ["scripting"]` (needed for programmatic injection and for the `diagnoseTab()` probe)." |
+| `content-script-not-matching` | warning | the manifest has `content_scripts`, and none matches the URL (`matches` minus `exclude_matches`) | "Add the URL to `content_scripts[].matches` (and check `exclude_matches`), or inject the library with `chrome.scripting.executeScript`." |
+| `min-chrome-version` | warning | `minimum_chrome_version` missing or < 157 | "Add to manifest: `"minimum_chrome_version": "157"` (WebMCP needs Chrome ≥ 157)." |
+| `host-permission-not-granted` | error | the host is declared, but `permissions.contains` is false | "The permission is optional and the user has not granted it. Call `chrome.permissions.request` in response to a user gesture." |
+| `library-not-loaded` | error | the probe finds no global marker (`Symbol.for('webmcp-consumer.instance')`) in the tab | "The content script is not running in this tab, or it has not called `createWebMCP()`. Tabs opened before installation need a reload or manual injection." |
+| `extension-reloaded` | error | Chrome: *"Extension context invalidated"* | "The extension was reloaded. Refresh the tab." |
+| `tab-closed` | error | Chrome: *"No tab with id"* | "The tab was closed (or the id is wrong). Stop using this tab id." |
+
+### `diagnoseTab(tabId)`
 
 Checks run cheapest first. Each adds a `WebMCPIssue`:
 
-1. **Tab URL** (`chrome.tabs.get`): `url` is set only with the `tabs` permission, a host permission for the tab, or
-   `activeTab`. No URL → `missing-host-permission` ("Cannot read this tab's URL: the extension has no host permission
-   for it. Add a matching `host_permissions` entry or use `activeTab`."); the URL-based checks below are skipped.
-2. **Restricted URL**: `chrome://`, `edge://`, Chrome Web Store, `view-source:`, PDF viewer → `restricted-url`: "Extensions cannot access this page."
-3. **`file://`**: `chrome.extension.isAllowedFileSchemeAccess()` is false → `file-access-disabled`: "Enable 'Allow access to file URLs' in the extension details."
+1. **Tab URL** (`chrome.tabs.get`, `url` or `pendingUrl`): set only with the `tabs` permission, a host permission
+   for the tab, or `activeTab`. No URL → `missing-host-permission` ("Cannot read this tab's URL: the extension has no
+   host permission for it."); the URL-based checks below and the probe are skipped. A closed tab → `tab-closed`.
+2. **Restricted URL** → `restricted-url`; the remaining URL checks and the probe are skipped.
+3. **`file://`**: `chrome.extension.isAllowedFileSchemeAccess()` is false → `file-access-disabled`.
 4. **Manifest** (`chrome.runtime.getManifest()`):
-   - no `scripting` in `permissions` → warning `missing-permission` with a manifest snippet (needed for programmatic
-     injection and for the probe in step 6);
-   - no `host_permissions` / `optional_host_permissions` / `activeTab` matching the URL → `missing-host-permission`;
-   - `content_scripts` do not match the URL (`matches`/`exclude_matches` patterns) → `content-script-not-matching`;
-   - `minimum_chrome_version` < 157 → warning `min-chrome-version`.
-5. **Granted permissions**: `chrome.permissions.contains({ origins: [origin + '/*'] })` is false → `host-permission-not-granted`
-   ("The permission is optional and the user has not granted it. Call `chrome.permissions.request` in response to a user gesture.").
-6. **Probe in the tab** (needs `scripting` and the permissions from 4–5): `scripting.executeScript({ func })` that checks:
-   - whether the library is loaded (global marker) → `library-not-loaded`
-     ("The content script is not running in this tab. Tabs opened before installation need a reload or manual injection.");
-   - the core `support` result (codes from the first table);
-   - the library version → `protocol-mismatch`.
-7. Result: `{ ok: boolean, issues: WebMCPIssue[], url?: string, chromeVersion }`.
+   - no `scripting` in `permissions` → warning `missing-permission` (needed for programmatic injection and for the
+     probe in step 6);
+   - no `host_permissions` / `optional_host_permissions` / `activeTab` matching the URL → `missing-host-permission`
+     with the manifest entry for the tab's origin, and no probe. When a content script covers the URL it is a
+     **warning**: the content script runs, but `scripting.executeScript` does not (content script hosts make
+     `permissions.contains` true, yet `executeScript` fails with "Cannot access contents of url"; seen in e2e on
+     157/159/160), so the library cannot be checked;
+   - the manifest declares `content_scripts` and none matches the URL → warning `content-script-not-matching`
+     (no `content_scripts` at all means the client injects programmatically: no issue);
+   - `minimum_chrome_version` missing or < 157 → warning `min-chrome-version`.
+5. **Granted permissions**: the host is declared and `chrome.permissions.contains({ origins: ['<origin>/*'] })` is
+   false → `host-permission-not-granted`. The origin keeps its port: a granted `http://localhost:4317/*` does not
+   contain `http://localhost/*`; paths are ignored. With `activeTab` only, the grant is not visible here; the probe tells.
+6. **Probe in the tab** (only when the extension has `scripting`, a host permission or `activeTab`, and nothing
+   above is an error):
+   `scripting.executeScript({ target: { tabId, frameIds: [0] }, func })` in the ISOLATED world, where content
+   scripts run (spike S9). It reads the global marker of the shared instance:
+   - no marker → `library-not-loaded`;
+   - another marker version → `protocol-mismatch` (from the `/rpc` table);
+   - the core `support` is unsupported → its issue (codes from the first table), as is;
+   - `executeScript` rejects → `explainChromeError(err)`.
+7. Result: `{ ok, issues, url?, chromeVersion }`. `ok` is `false` when any issue has severity `error`;
+   `chromeVersion` is the browser's major version (`0` when unknown).
 
-## `explainChromeError(err)`
+### `explainChromeError(err)`
 
-Translates common `chrome.runtime.lastError` messages into a `WebMCPIssue` (exact wording to be confirmed by spike S8):
+Translates `chrome.*` errors and `chrome.runtime.lastError` into a `WebMCPIssue` (`cause` keeps the original).
+Message fragments as recorded by spike S8 on Chrome 157, 159 and 160:
 
 | Chrome message (fragment) | Code |
 |---|---|
-| `Receiving end does not exist` | `no-receiver` |
-| `Cannot access contents of url` / `must request permission to access` | `missing-host-permission` |
-| `Cannot access a chrome:// URL` / `The extensions gallery cannot be scripted` | `restricted-url` |
+| `Receiving end does not exist` (also for a tab id that does not exist) | `no-receiver` (hint from the `/rpc` table) |
+| `Cannot access a chrome:// URL` / `The extensions gallery cannot be scripted` / `Cannot access contents of url "chrome://…"` | `restricted-url` |
+| `Cannot access contents of url "<url>". Extension manifest must request permission to access this host.` | `missing-host-permission` (the hint names the entry for `<url>`) |
 | `Missing host permission for the tab` | `missing-host-permission` |
-| `Extension context invalidated` | `extension-reloaded` ("The extension was reloaded. Refresh the tab.") |
+| `Extension context invalidated` | `extension-reloaded` |
 | `No tab with id` | `tab-closed` |
+| anything else | `unknown-error` (hint from the core table) |
 
 ## Debug mode
 

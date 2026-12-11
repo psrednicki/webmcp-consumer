@@ -11,6 +11,7 @@ import {
   toCause,
 } from '../../src/core/issues';
 import type { IssueCode } from '../../src/core/types';
+import { createExtensionIssue, EXTENSION_ISSUES, type ExtensionIssueCode } from '../../src/extension/issues';
 import { createRpcIssue, RPC_ISSUES, type RpcIssueCode, resultOf } from '../../src/rpc/issues';
 
 /** Every IssueCode with the layer whose hint table owns it. The Record type makes the list exhaustive. */
@@ -88,11 +89,30 @@ const EXPECTED_RPC_HINTS: Record<RpcIssueCode, string> = {
   'protocol-mismatch': 'Different library versions in the content script and the panel. Rebuild the extension.',
 };
 
-/** The hint table of every layer. `/extension` gets its table in its own task; until then its codes have none. */
-const TABLES: Record<'core' | 'rpc' | 'extension', Readonly<Record<string, unknown>> | undefined> = {
+/** The exact hint of every `/extension` code (docs/06 `/extension` catalog). */
+const EXPECTED_EXTENSION_HINTS: Record<ExtensionIssueCode, string> = {
+  'missing-host-permission': 'Add a matching `host_permissions` entry to the manifest or use `activeTab`.',
+  'restricted-url':
+    'Extensions cannot access this page (`chrome://` and other browser pages, other extensions, the Chrome Web Store, `view-source:`, the PDF viewer). Use a regular web page.',
+  'file-access-disabled': "Enable 'Allow access to file URLs' in the extension details (`chrome://extensions`).",
+  'missing-permission':
+    'Add to manifest: `"permissions": ["scripting"]` (needed for programmatic injection and for the `diagnoseTab()` probe).',
+  'content-script-not-matching':
+    'Add the URL to `content_scripts[].matches` (and check `exclude_matches`), or inject the library with `chrome.scripting.executeScript`.',
+  'min-chrome-version': 'Add to manifest: `"minimum_chrome_version": "157"` (WebMCP needs Chrome ≥ 157).',
+  'host-permission-not-granted':
+    'The permission is optional and the user has not granted it. Call `chrome.permissions.request` in response to a user gesture.',
+  'library-not-loaded':
+    'The content script is not running in this tab, or it has not called `createWebMCP()`. Tabs opened before installation need a reload or manual injection.',
+  'extension-reloaded': 'The extension was reloaded. Refresh the tab.',
+  'tab-closed': 'The tab was closed (or the id is wrong). Stop using this tab id.',
+};
+
+/** The hint table of every layer. */
+const TABLES: Record<'core' | 'rpc' | 'extension', Readonly<Record<string, unknown>>> = {
   core: CORE_ISSUES,
   rpc: RPC_ISSUES,
-  extension: undefined,
+  extension: EXTENSION_ISSUES,
 };
 
 describe('issue catalog', () => {
@@ -121,12 +141,9 @@ describe('issue catalog', () => {
   it('the tables together cover the union, each code in exactly one table', () => {
     const owners = new Map<string, string[]>();
     for (const [layer, table] of Object.entries(TABLES)) {
-      for (const code of Object.keys(table ?? {})) owners.set(code, [...(owners.get(code) ?? []), layer]);
+      for (const code of Object.keys(table)) owners.set(code, [...(owners.get(code) ?? []), layer]);
     }
-    for (const [code, layer] of Object.entries(ALL_CODES)) {
-      if (TABLES[layer] === undefined) continue;
-      expect(owners.get(code), code).toEqual([layer]);
-    }
+    for (const [code, layer] of Object.entries(ALL_CODES)) expect(owners.get(code), code).toEqual([layer]);
     for (const code of owners.keys()) expect(ALL_CODES, code).toHaveProperty(code);
   });
 
@@ -190,6 +207,43 @@ describe('rpc issue catalog', () => {
 
   it('the hints match docs/06', () => {
     for (const hint of Object.values(EXPECTED_RPC_HINTS)) expect(docs06).toContain(hint);
+  });
+});
+
+describe('extension issue catalog', () => {
+  it.each(Object.entries(EXPECTED_EXTENSION_HINTS))('%s has its hint', (code, hint) => {
+    const issue = createExtensionIssue(code as ExtensionIssueCode);
+    expect(issue.code).toBe(code);
+    expect(issue.hint).toBe(hint);
+    expect(issue.docs).toBe(ISSUES_DOCS);
+    expect(issue.message.length).toBeGreaterThan(0);
+  });
+
+  it('extension table covers exactly the extension codes', () => {
+    const extension = Object.entries(ALL_CODES)
+      .filter(([, layer]) => layer === 'extension')
+      .map(([code]) => code);
+    expect(Object.keys(EXTENSION_ISSUES).sort()).toEqual(extension.sort());
+  });
+
+  it('manifest advice is a warning, everything else an error', () => {
+    const warnings = Object.entries(EXTENSION_ISSUES)
+      .filter(([, spec]) => spec.severity === 'warning')
+      .map(([code]) => code)
+      .sort();
+    expect(warnings).toEqual(['content-script-not-matching', 'min-chrome-version', 'missing-permission']);
+  });
+
+  it('appends detail and keeps cause as plain JSON', () => {
+    const issue = createExtensionIssue('missing-host-permission', { detail: 'x', cause: new Error('m') });
+    expect(issue.hint).toBe(`${EXPECTED_EXTENSION_HINTS['missing-host-permission']} x`);
+    expect(issue.cause).toEqual({ name: 'Error', message: 'm' });
+    expect(createExtensionIssue('missing-host-permission', { severity: 'warning' }).severity).toBe('warning');
+    expect(EXTENSION_ISSUES['missing-host-permission'].severity).toBe('error');
+  });
+
+  it('the hints match docs/06', () => {
+    for (const hint of Object.values(EXPECTED_EXTENSION_HINTS)) expect(docs06).toContain(hint);
   });
 });
 
