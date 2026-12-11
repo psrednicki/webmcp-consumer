@@ -1,0 +1,104 @@
+// The example extension (`examples/minimal-extension`) end to end: its demo page, content script and side panel.
+// The panel page is opened as a normal tab, pinned to the demo tab with `?tabId=`.
+
+import type { Page, Worker } from '@playwright/test';
+import { expect, ORIGIN, OTHER_ORIGIN, test } from './fixtures.ts';
+import { prepareExampleExtension } from './library.ts';
+
+/** The id of the tab showing `url`. */
+function tabId(serviceWorker: Worker, url: string): Promise<number> {
+  return serviceWorker.evaluate(async (url) => {
+    const [tab] = await chrome.tabs.query({ url });
+    if (!tab?.id) throw new Error(`no tab shows ${url}`);
+    return tab.id;
+  }, url);
+}
+
+/** Opens the side panel page as a tab pinned to `tab`. */
+async function openPanel(page: Page, extensionId: string, tab: number): Promise<void> {
+  await page.goto(`chrome-extension://${extensionId}/sidepanel.html?tabId=${tab}`);
+}
+
+test('lists, runs and diagnoses the demo page tools', async ({ launchWithExtension }) => {
+  const { context, serviceWorker, extensionId } = await launchWithExtension({ path: await prepareExampleExtension() });
+  // The toolbar icon opens the side panel.
+  await expect
+    .poll(() => serviceWorker.evaluate(() => chrome.sidePanel.getPanelBehavior()))
+    .toEqual({ openPanelOnActionClick: true });
+
+  const demo = await context.newPage();
+  const url = `${ORIGIN}/example/`;
+  await demo.goto(url);
+  await expect(demo.locator('#status')).toHaveText(/^Registered 3 WebMCP tools/);
+
+  const panel = await context.newPage();
+  await openPanel(panel, extensionId, await tabId(serviceWorker, url));
+  await expect(panel.locator('#url')).toHaveText(url);
+  await expect(panel.locator('#status')).toHaveText('3 tools on this page.');
+  const tools = panel.locator('li.tool');
+  await expect(tools.locator('strong')).toHaveText(['Add a to-do', 'Clear all to-dos', 'List to-dos']);
+  await expect(tools.filter({ hasText: 'List to-dos' }).locator('.badge')).toHaveText(['readOnlyHint']);
+  await expect(tools.filter({ hasText: 'Clear all to-dos' }).locator('.badge')).toHaveText(['consequentialHint']);
+
+  // Run a tool with input: the page changes and the panel shows the result.
+  const add = tools.filter({ hasText: 'Add a to-do' });
+  await add.getByLabel('Input for add_todo').fill('{ "text": "Buy milk" }');
+  await add.getByRole('button', { name: 'Run' }).click();
+  await expect(add.locator('pre')).toHaveText(JSON.stringify({ added: 'Buy milk', count: 2 }, null, 2));
+  await expect(demo.locator('#todos li')).toHaveText(['Try the side panel', 'Buy milk']);
+
+  // A tool that throws comes back as an actionable issue.
+  await add.getByLabel('Input for add_todo').fill('{}');
+  await add.getByRole('button', { name: 'Run' }).click();
+  await expect(add.locator('pre')).toContainText('tool-failed');
+
+  // Invalid JSON never reaches the page.
+  await add.getByLabel('Input for add_todo').fill('{ text');
+  await add.getByRole('button', { name: 'Run' }).click();
+  await expect(add.locator('pre')).toHaveText('The input is not valid JSON.');
+
+  // A consequential tool asks first; declining does not run it.
+  const clear = tools.filter({ hasText: 'Clear all to-dos' });
+  panel.once('dialog', (dialog) => dialog.dismiss());
+  await clear.getByRole('button', { name: 'Run' }).click();
+  await expect(clear.locator('pre')).toHaveText('');
+  panel.once('dialog', (dialog) => dialog.accept());
+  await clear.getByRole('button', { name: 'Run' }).click();
+  await expect(clear.locator('pre')).toHaveText(JSON.stringify({ removed: 2 }, null, 2));
+  await expect(demo.locator('#todos li')).toHaveCount(0);
+
+  await panel.getByRole('button', { name: 'Diagnose this tab' }).click();
+  await expect(panel.locator('#diagnosis li')).toHaveText(['No problems found.']);
+
+  // After a reload the new content script announces itself and the panel reconnects with a fresh list.
+  await tools.first().evaluate((li) => li.setAttribute('data-stale', ''));
+  await demo.reload();
+  await expect(panel.locator('li.tool[data-stale]')).toHaveCount(0);
+  await expect(panel.locator('#status')).toHaveText('3 tools on this page.');
+  const list = tools.filter({ hasText: 'List to-dos' });
+  await list.getByRole('button', { name: 'Run' }).click();
+  await expect(list.locator('pre')).toHaveText(JSON.stringify({ todos: ['Try the side panel'] }, null, 2));
+});
+
+test('a page outside the host permissions: no receiver, and the diagnosis says why', async ({
+  launchWithExtension,
+}) => {
+  const { context, serviceWorker, extensionId } = await launchWithExtension({ path: await prepareExampleExtension() });
+  const demo = await context.newPage();
+  // The example covers http://localhost/* and https://*/*, not http://127.0.0.1.
+  const url = `${OTHER_ORIGIN}/example/`;
+  await demo.goto(url);
+  await expect(demo.locator('#status')).toHaveText(/^Registered 3 WebMCP tools/);
+
+  const panel = await context.newPage();
+  await openPanel(panel, extensionId, await tabId(serviceWorker, url));
+  await expect(panel.locator('#status')).toHaveText(/^WebMCP is not usable here \(no-receiver\)/);
+  await expect(panel.locator('#issues li strong')).toHaveText(['no-receiver']);
+
+  await panel.getByRole('button', { name: 'Diagnose this tab' }).click();
+  await expect(panel.locator('#diagnosis li strong')).toHaveText([
+    'missing-host-permission',
+    'content-script-not-matching',
+  ]);
+  await expect(panel.locator('#diagnosis li').first()).toContainText('"host_permissions"');
+});

@@ -33,3 +33,19 @@ export async function prepareCoreExtension(
   }
   return dir;
 }
+
+/**
+ * Copies `examples/minimal-extension/extension` into a fresh temporary folder with the built library in
+ * `vendor/webmcp-consumer/` (what the example's `pnpm vendor` does) and returns its path.
+ */
+export async function prepareExampleExtension(): Promise<string> {
+  if (!existsSync(IIFE_PATH)) throw new Error(`${IIFE_PATH} is missing. Run \`pnpm build\` before \`pnpm test:e2e\`.`);
+  const dir = await mkdtemp(join(tmpdir(), 'webmcp-consumer-example-'));
+  const source = resolve(import.meta.dirname, '..', 'examples', 'minimal-extension', 'extension');
+  await cp(source, dir, { recursive: true, filter: (src) => !src.startsWith(join(source, 'vendor')) });
+  await cp(dirname(IIFE_PATH), join(dir, 'vendor', 'webmcp-consumer'), {
+    recursive: true,
+    filter: (src) => !src.endsWith('.d.ts') && !src.endsWith('.map'),
+  });
+  return dir;
+}
