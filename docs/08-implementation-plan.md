@@ -76,7 +76,7 @@ Confirmed in the plan review on 2026-12-11 (P17–P29 in docs/05):
 Phased (P19). **Now (minimal):** community files, `.editorconfig`, `.node-version`, `packageManager`, Biome,
 lefthook + commitlint, changesets, `ci.yml` with lint / types / unit / build / `attw` / `publint` on Node 22/24/26,
 `release.yml`. **After step 3 (core exists):** `knip`, `size-limit`, coverage threshold, `api-extractor`, TypeDoc,
-`e2e.yml` canary cron, `types-compat` job, `codeql.yml`, dependency review, Scorecard, Renovate.
+`e2e.yml` canary cron, TypeScript compatibility check, `codeql.yml`, dependency review, Scorecard, Renovate.
 The full target list follows.
 
 **Community files (root and `.github/`):**
@@ -97,15 +97,16 @@ The full target list follows.
 - Biome (lint + format) and `lefthook`: pre-commit `biome check --staged`, commit-msg `commitlint` (Conventional Commits,
   rules in `CONTRIBUTING.md`);
 - `knip` (unused exports and dependencies);
-- `size-limit` budget (core min+gzip, e.g. ≤ 4 kB with core hints only; IIFE separately);
+- `size-limit` budgets (min+gzip) in `.size-limit.json`: core ≤ 5.5 kB with core hints only, the subpaths and the IIFE
+  separately;
 - coverage with `@vitest/coverage-v8` and a threshold (e.g. 90% in `src/core`);
 - public API report: `api-extractor` (`etc/*.api.md` checked in) so API changes are visible in PRs.
 
 **CI/CD (GitHub Actions):**
 - `ci.yml`: lint, types, unit + coverage, build, `attw`, `publint`, `size-limit`, `knip`; matrix Node 22/24/26;
-  a `types-compat` job compiles the sample client against `dist/*.d.ts` with TypeScript 5.0, 6.0 and 7.x;
+  `pnpm test:compat` compiles the sample client against `dist/*.d.ts` with TypeScript 5.0, 6.0 and 7.x;
 - `e2e.yml`: Playwright on **Chrome for Testing** 157 (pinned) + stable + beta (branded Chrome ignores `--load-extension` since 137);
-  nightly canary cron to catch WebMCP changes early;
+  nightly cron on beta and canary to catch WebMCP changes early;
 - `release.yml`: changesets action ("Version Packages" PR; set its commit message and title to
   `chore(repo): version packages` so commitlint passes), publish on Node 24+ (npm ≥ 11.5 for trusted publishing) via
   **npm trusted publishing (OIDC) with provenance**, no npm token;

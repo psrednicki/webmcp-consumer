@@ -1,0 +1,67 @@
+/**
+ * A sample client compiled against the built `dist/*.d.ts` with every supported TypeScript version
+ * (`pnpm test:compat`). It imports the package by name, so it goes through `exports` like a real consumer.
+ * Compile-only: it is never run.
+ */
+import {
+  type CreateWebMCPOptions,
+  createWebMCP,
+  type IssueCode,
+  type ToolDescriptor,
+  type ToolResult,
+  type WebMCPConsumer,
+  type WebMCPIssue,
+} from 'webmcp-consumer';
+import { type DiagnoseReport, diagnoseTab, explainChromeError } from 'webmcp-consumer/extension';
+import { type Channel, createRemoteWebMCP, exposeWebMCP, type RemoteWebMCPConsumer } from 'webmcp-consumer/rpc';
+
+const options: CreateWebMCPOptions = { scope: 'local', fromOrigins: ['https://widget.example'], debounceMs: 50 };
+
+export async function core(): Promise<number | undefined> {
+  const webmcp: WebMCPConsumer = createWebMCP(options);
+  await webmcp.ready;
+  if (!webmcp.support.supported) {
+    const code: IssueCode = webmcp.support.issue.code;
+    console.warn(code, webmcp.support.issue.hint);
+    return undefined;
+  }
+  const stop = webmcp.onToolsChange(({ tools, added, changed }) => {
+    const names: string[] = [...tools, ...added, ...changed.map(({ after }) => after)].map((tool) => tool.name);
+    console.log(names);
+  });
+  webmcp.onIssue((issue: WebMCPIssue) => console.warn(issue.cause?.name));
+  const tool: ToolDescriptor | undefined = webmcp.tools[0];
+  const title: string | undefined = webmcp.getNativeTool(tool?.id ?? '')?.title;
+  console.log(title);
+
+  const { result, cancel } = webmcp.execute<{ sum: number }>('add', { a: 1, b: [2, null] }, { timeoutMs: 1_000 });
+  setTimeout(cancel, 500);
+  // @ts-expect-error primitives are not tool input
+  webmcp.execute('add', 'text');
+  const outcome: ToolResult<{ sum: number }> = await result;
+  stop();
+  if (outcome.status === 'success') return outcome.data.sum;
+  if (outcome.status === 'error') console.warn(outcome.error.code, outcome.error.retriable);
+  return undefined;
+}
+
+export function rpc(webmcp: WebMCPConsumer, port: MessagePort): RemoteWebMCPConsumer {
+  const channel: Channel = {
+    send: (msg) => port.postMessage(msg),
+    onMessage(cb) {
+      const listener = (event: MessageEvent) => cb(event.data);
+      port.addEventListener('message', listener);
+      return () => port.removeEventListener('message', listener);
+    },
+  };
+  exposeWebMCP(webmcp, channel);
+  const remote = createRemoteWebMCP(channel, { channelTimeoutMs: 2_000 });
+  // @ts-expect-error native tools never leave the page
+  remote.getNativeTool;
+  return remote;
+}
+
+export async function extension(tabId: number): Promise<string[]> {
+  const report: DiagnoseReport = await diagnoseTab(tabId);
+  return [...report.issues, explainChromeError(new Error('x'))].map((issue) => issue.hint);
+}

@@ -4,6 +4,7 @@
  *
  * - `157` is pinned to an exact build (P23: minimum supported version).
  * - `stable` and `beta` resolve to the current channel builds at install time.
+ * - `canary` is installed only when named: the nightly CI run uses it to catch WebMCP changes early.
  *
  * Branded Chrome ignores `--load-extension` since 137, so the spike extension needs Chrome for Testing.
  *
@@ -20,14 +21,16 @@ const channels: Record<string, string> = {
   '157': PINNED_157,
   stable: 'stable',
   beta: 'beta',
+  canary: 'canary',
 };
+const defaults = ['157', 'stable', 'beta'];
 
 const cacheDir = resolve(import.meta.dirname, '..', '.cache', 'cft');
 const platform = detectBrowserPlatform();
 if (!platform) throw new Error('Unsupported platform for Chrome for Testing');
 
 const wanted = process.argv.slice(2);
-const names = wanted.length > 0 ? wanted : Object.keys(channels);
+const names = wanted.length > 0 ? wanted : defaults;
 const manifest = resolve(cacheDir, 'browsers.json');
 const result: Record<string, { buildId: string; executablePath: string }> = await readFile(manifest, 'utf8')
   .then((text) => JSON.parse(text))
