@@ -20,7 +20,7 @@ Confirmed in the plan review on 2026-12-11 (P17–P29 in docs/05):
 |---|---|
 | 0.1.0 scope | core + `/rpc` + `/extension`; `/utils` and `/validate` in 0.2.0 (P18) |
 | Repo | single package + `examples/` + `e2e/` (no monorepo workspaces at first) |
-| Git | `git init`, branch `main`; skeleton committed to local `main`, branches + PRs from step 2 (P29) |
+| Git | `git init`, default branch `master` (P30); skeleton committed to local `master`, branches + PRs from step 2 (P29) |
 | GitHub repository | `psrednicki/webmcp-consumer`, public from the first push (P17) |
 | LICENSE and CODEOWNERS | MIT, © 2026 Patryk Średnicki; `@psrednicki` (P17) |
 | Repo standard | phased: minimal now, the rest after step 3 (P19) |
@@ -114,7 +114,7 @@ The full target list follows.
 - Renovate (grouping, automerge for devDependencies on green CI, separate rules for `webmcp-types` and TypeScript majors).
 
 **GitHub repo settings (done manually by the owner):**
-- `main` protection: required checks, PR review, linear history, signed commits (optional);
+- `master` protection: required checks, PR review, linear history, signed commits (optional);
 - Private Vulnerability Reporting, Dependabot alerts, secret scanning + push protection enabled;
 - trusted publisher configured on npmjs.com for the `release.yml` workflow.
 

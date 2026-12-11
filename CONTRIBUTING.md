@@ -75,4 +75,4 @@ Every problem the library reports is a `WebMCPIssue` with a code from the single
 
 ## Pull requests
 
-Work on a branch and open a PR into `main`. CI must be green. Fill in the PR template checklist.
+Work on a branch and open a PR into `master`. CI must be green. Fill in the PR template checklist.
