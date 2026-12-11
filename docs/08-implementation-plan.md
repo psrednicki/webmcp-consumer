@@ -18,7 +18,7 @@ Confirmed in the plan review on 2026-12-11 (P17–P29 in docs/05):
 
 | Question | Decision |
 |---|---|
-| 0.1.0 scope | core + `/rpc` + `/extension`; `/utils` and `/validate` in 0.2.0 (P18) |
+| 0.1.0 scope | core + `/rpc` + `/extension` + `/utils`; `/validate` in 0.2.0 (P18, P35) |
 | Repo | single package + `examples/` + `e2e/` (no monorepo workspaces at first) |
 | Git | `git init`, default branch `master` (P30); skeleton committed to local `master`, branches + PRs from step 2 (P29) |
 | GitHub repository | `psrednicki/webmcp-consumer`, public from the first push (P17) |
@@ -30,7 +30,7 @@ Confirmed in the plan review on 2026-12-11 (P17–P29 in docs/05):
 
 ```
 .
-├─ package.json            # "type": "module", no "engines"; exports for ".", "./rpc", "./extension", "./iife" (./utils, ./validate in 0.2.0)
+├─ package.json            # "type": "module", no "engines"; exports for ".", "./rpc", "./utils", "./extension", "./iife" (./validate in 0.2.0)
 ├─ .node-version           # 24
 ├─ tsconfig.json           # base, strict (see docs/07), "types": []
 ├─ tsconfig.extension.json # for src/extension, "types": ["chrome"]
@@ -51,7 +51,7 @@ Confirmed in the plan review on 2026-12-11 (P17–P29 in docs/05):
 │  │  ├─ issues.ts         # core hint table (as const), createIssue(), mapError()
 │  │  └─ types.ts          # public types, IssueCode union, JsonValue
 │  ├─ rpc/                 # exposeWebMCP, createRemoteWebMCP, Channel, protocol v1, rpc hint table
-│  ├─ utils/               # 0.2.0: needsConfirmation, spotlight, truncate, toToolDefinitions
+│  ├─ utils/               # needsConfirmation, spotlight, truncate, toToolDefinitions
 │  ├─ validate/            # 0.2.0: validateInput (peer @cfworker/json-schema)
 │  ├─ extension/           # diagnoseTab, explainChromeError (read-only chrome.*), extension hint table
 │  └─ iife.ts              # core + exposeWebMCP
@@ -185,9 +185,10 @@ Order: `types.ts` → `issues.ts` → `compat.ts` → `support.ts` → `tools.ts
   ✔ Unit with a fake `chrome.*`; e2e in the example extension: missing host permission, tab opened before install, `chrome://`.
 - Deferred repo tooling from step 1b (P19).
 
-## Step 4b — 0.2.0 add-ons (after 0.1.0, P18)
+## Step 4b — `/utils` (in 0.1.0, P35) and `/validate` (0.2.0, P18)
 
-- `/utils`: `needsConfirmation`, `spotlight`, `truncate`, `toToolDefinitions(tools, format)` with name mapping.
+- `/utils` (done): `needsConfirmation`, `spotlight`, `truncate`, `toToolDefinitions(tools, format)` with name mapping.
+  ✔ Unit and type tests for every format; e2e: same-name tools of two frames run by `idByName`.
 - `/validate`: `validateInput(tool, input)` → issue `invalid-input`.
 
 ## Step 5 — example, docs, 0.1.0

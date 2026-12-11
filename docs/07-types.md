@@ -80,8 +80,12 @@ Checked 2026-12-11 (read `index.d.ts` from the tarball; 0.2.1 is still the lates
   and `WebMCPIssue` contain no functions, `Window` or `Tool`.
 - Public types: `WebMCPConsumer`, `CreateWebMCPOptions`, `ToolDescriptor`, `ToolsChangeEvent`, `ExecuteOptions`,
   `ToolCall`, `ToolResult`, `ActivityEvent`, `Support`, `WebMCPIssue`, `IssueCode`, `IssueSeverity`, `JsonValue`,
-  `JsonObject`; `/rpc`: `Channel`, `RemoteWebMCPConsumer`, `RemoteWebMCPOptions`, `RpcMessage`; `/extension`: `DiagnoseReport`; `/utils`: `ToolDefinitionFormat`.
+  `JsonObject`; `/rpc`: `Channel`, `RemoteWebMCPConsumer`, `RemoteWebMCPOptions`, `RpcMessage`; `/extension`: `DiagnoseReport`; `/utils`: `ToolDefinitionFormat`,
+  `ToolDefinitions`, `ToolDefinitionByFormat`, `JsonSchemaToolDefinition`, `AnthropicToolDefinition`, `OpenAIToolDefinition`,
+  `McpToolDefinition`, `ToolInputSchema`, `ConfirmationPolicy`, `SpotlightOptions`, `SpotlightedResult`.
   Each one has TSDoc with an `@example` and a type test.
+- The `/utils` definition types are our own plain-data types, not imports from a model SDK. A type test checks that they
+  are assignable to copies of the official SDK shapes, so clients pass them on without a cast.
 
 ## Configuration and type quality
 

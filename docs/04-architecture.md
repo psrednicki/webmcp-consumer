@@ -32,7 +32,7 @@ Package name: **`webmcp-consumer`** (decided 2026-12-11).
 ```
 webmcp-consumer             core: createWebMCP() — runs in the page context
 webmcp-consumer/rpc         optional: expose / call remotely over any message channel (no chrome.*)
-webmcp-consumer/utils       0.2.0, optional: pure helpers (annotations, spotlighting, truncation, schema formats)
+webmcp-consumer/utils       optional: pure helpers (annotations, spotlighting, truncation, schema formats)
 webmcp-consumer/validate    0.2.0, optional: inputSchema validation (peer: @cfworker/json-schema — Ajv does not work in MV3)
 webmcp-consumer/extension   optional: integration diagnostics — diagnoseTab(tabId), explainChromeError(err); read-only chrome.*
 webmcp-consumer/iife        dist/webmcp-consumer.iife.js — core + exposeWebMCP, sets globalThis.WebMCPConsumer;
@@ -219,14 +219,51 @@ and `v: 1`, and is discriminated by `type`.
 - `exposeWebMCP` raises no issues itself, so the IIFE carries no `/rpc` hints; it reports calls in flight as
   `navigated` from its own `pagehide` listener, whatever the order of listeners.
 
-## `/utils` — pure functions (0.2.0, P18)
-- `needsConfirmation(tool, policy?)` — defaults follow Google's example: `!readOnlyHint` → yes, `consequentialHint` → always.
-- `spotlight(result, { mode: 'marker' | 'base64' })` — for `untrustedContentHint`.
-- `truncate(result, maxChars = 8000)`.
-- `toToolDefinitions(tools, format: 'json-schema' | 'anthropic' | 'openai' | 'mcp')` → `{ definitions, idByName }` —
-  data shape only, no SDKs. Formats stricter than WebMCP get rewritten names (OpenAI: `^[a-zA-Z0-9_-]{1,64}$`, while
-  WebMCP allows `.` and 128 characters), collisions get a suffix, and `idByName` maps each model-facing name back to
-  the tool id. A missing `inputSchema` becomes `{ type: 'object', properties: {} }`.
+## `/utils` — pure functions (in the first release, P35)
+
+```ts
+import { needsConfirmation, spotlight, toToolDefinitions, truncate } from 'webmcp-consumer/utils';
+
+const { definitions, idByName } = toToolDefinitions(webmcp.tools, 'anthropic');
+needsConfirmation(tool, { allow: (t) => allowedOrigins.has(t.origin) });   // boolean
+const { text, instruction } = spotlight(truncate(result), { mode: 'marker' });
+```
+No SDKs, no `chrome.*`, no state. The core never imports `/utils` (a Biome rule), and it is not in the IIFE.
+
+**`toToolDefinitions(tools, format)`** → `{ definitions, idByName }`. Data only, one definition per tool, in order.
+
+| Format | Shape | Names | Root of the schema |
+|---|---|---|---|
+| `'json-schema'` | `{ name, description, inputSchema }` | WebMCP's own: `^[a-zA-Z0-9_.-]{1,128}$` | object |
+| `'anthropic'` | `{ name, description, input_schema }` | `^[a-zA-Z0-9_-]{1,128}$` | object, no combinators |
+| `'openai'` | Responses API: `{ type: 'function', name, description, parameters, strict: false }` (P36) | letters, digits, `_`, `-`; at most 64 | object, no combinators |
+| `'mcp'` | `{ name, title?, description, inputSchema, annotations: { readOnlyHint } }` | letters, digits, `_`, `-`, `.`; at most 128 (a SHOULD) | object |
+
+Checked on 2026-12-12: [Anthropic, define tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools),
+[OpenAI, function calling](https://developers.openai.com/api/docs/guides/function-calling) and the `openai` SDK types,
+[MCP 2026-07-28, tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools).
+- Characters that are not allowed become `_` and long names are cut. Repeated names get `_2`, `_3`…; a suffixed or
+  rewritten name never takes the name of another tool, and a local tool keeps the plain name, like `execute(name)`.
+- `idByName` has no prototype, so a made-up name such as `constructor` finds nothing.
+- A missing `inputSchema`, or one whose root is not an object schema, becomes `{ type: 'object', properties: {} }`.
+  Malformed `properties` and `required` are dropped. One bad schema would otherwise fail the whole request.
+- "No combinators": the Anthropic API answers `oneOf`, `anyOf` or `allOf` at the root with a 400, which its docs do not
+  mention (seen in public bug reports). For `'anthropic'` and `'openai'`, these, `not` and `enum` move from the root to
+  the description as text. Not tested against the live APIs; nested ones stay.
+- `strict: false` is explicit: the Responses API otherwise tries to turn the page's schema into a strict one.
+- `'mcp'` leaves `outputSchema` out: a server that declares one must return matching `structuredContent`.
+
+**`needsConfirmation(tool, { allow }?)`** → boolean (P37): `consequentialHint` → always `true`; `readOnlyHint` → `false`;
+otherwise `true` unless `allow(tool)` returns `true`.
+
+**`truncate(result, maxChars = 8000)`** → string, **`spotlight(result, { mode: 'marker' | 'base64' })`** →
+`{ text, instruction }` (P38). Both take a `ToolResult` or a string. The text is `raw` for a success and a short English
+sentence for `navigated` and `error`.
+- A cut text ends with `[truncated: N characters in total]`, which counts towards `maxChars`.
+- `marker` puts the text between markers with a random id per call; `base64` encodes it as UTF-8 Base64.
+- `instruction` is constant per mode, so it can sit in the system prompt without breaking a prompt cache. It is
+  separate from `text` because models are taught to distrust instructions inside tool results
+  ([Anthropic, prompt injections](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks)).
 
 ## Tests
 - Unit (vitest + a fake `document.modelContext`): diff, debounce, compat, error mapping, rpc.
