@@ -50,6 +50,8 @@ Legend: ✅ confirmed in docs · 🧪 to verify with a spike · ⚠️ pitfall
 ## Service worker
 - ✅ Terminated after **30 s** of inactivity; a single event/call > 5 min → killed.
 - ✅ Since Chrome 114 an **open port does not keep the SW alive**; only messages reset the timer.
+- ✅ When a page enters the **back/forward cache**, Chrome closes its ports. On back or forward the page returns without
+  running its content scripts again, so announce it on `pageshow` with `event.persisted` and reconnect (e2e, 2026-12-11).
 - ⚠️ Globals are lost → any state must be rebuilt (`chrome.storage.session` + re-query tabs).
 - ⚠️ Long `executeTool` calls (> 5 min) should not be driven from the SW; call from the side panel straight to the frame.
 

@@ -33,8 +33,16 @@ export type ExtensionSession = {
 type Fixtures = {
   /** Launches an extra Chrome for Testing of this project with custom flags (closed after the test). */
   launchChrome: (options?: { flag?: boolean; args?: string[] }) => Promise<Browser>;
-  /** Launches a persistent context with an extension loaded, by default the spike extension (closed after the test). */
-  launchWithExtension: (options?: { flag?: boolean; args?: string[]; path?: string }) => Promise<ExtensionSession>;
+  /**
+   * Launches a persistent context with an extension loaded, by default the spike extension (closed after the test).
+   * `bfcache: true` turns the back/forward cache on, as in a real Chrome: Playwright disables it by default.
+   */
+  launchWithExtension: (options?: {
+    flag?: boolean;
+    args?: string[];
+    path?: string;
+    bfcache?: boolean;
+  }) => Promise<ExtensionSession>;
 };
 
 export const test = base.extend<Fixtures & CftOptions>({
@@ -56,7 +64,7 @@ export const test = base.extend<Fixtures & CftOptions>({
 
   launchWithExtension: async ({ cft }, use) => {
     const contexts: BrowserContext[] = [];
-    await use(async ({ flag = true, args = [], path = EXTENSION_PATH } = {}) => {
+    await use(async ({ flag = true, args = [], path = EXTENSION_PATH, bfcache = false } = {}) => {
       const context = await chromium.launchPersistentContext('', {
         executablePath: cft.executablePath,
         headless: true,
@@ -66,6 +74,7 @@ export const test = base.extend<Fixtures & CftOptions>({
           `--load-extension=${path}`,
           ...args,
         ],
+        ignoreDefaultArgs: bfcache ? ['--disable-back-forward-cache'] : [],
       });
       contexts.push(context);
       const serviceWorker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));

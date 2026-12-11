@@ -13,7 +13,7 @@ function el(tag, props = {}, children = []) {
   return node;
 }
 
-// Wraps a `chrome.runtime.Port` in the library's `Channel` shape (same helper as in content.js).
+// Wraps a `chrome.runtime.Port` in the library's `Channel` shape (as in content.js).
 const portChannel = (port) => ({
   send: (msg) => port.postMessage(msg),
   onMessage(cb) {
@@ -21,7 +21,11 @@ const portChannel = (port) => ({
     return () => port.onMessage.removeListener(cb);
   },
   onClose(cb) {
-    const listener = () => cb();
+    const listener = () => {
+      // Reading lastError keeps Chrome from logging it, e.g. when the page goes into the back/forward cache.
+      void chrome.runtime.lastError;
+      cb();
+    };
     port.onDisconnect.addListener(listener);
     return () => port.onDisconnect.removeListener(listener);
   },
@@ -33,6 +37,8 @@ const pinnedTabId = Number(new URLSearchParams(location.search).get('tabId')) ||
 let tabId;
 let remote;
 let port;
+/** The list item of each tool shown, by tool id. */
+const cards = new Map();
 
 async function connect(id) {
   remote?.destroy();
@@ -69,7 +75,8 @@ function render() {
     ? `${tools.length} tool${tools.length === 1 ? '' : 's'} on this page.`
     : `WebMCP is not usable here (${support.issue.code}). Try "Diagnose this tab".`;
   renderIssues(issues);
-  renderTools(tools);
+  // After the channel closes, `tools` is still the last list of a page that is gone: do not offer it.
+  renderTools(support.supported ? tools : []);
 }
 
 function issueItem(issue) {
@@ -84,10 +91,22 @@ function renderIssues(issues) {
   $('issues').replaceChildren(...issues.map(issueItem));
 }
 
+// Adds and removes only what changed: the other tools keep their typed input, result and focus. A tool whose
+// definition changed has a new id, so it gets a new item.
 function renderTools(tools) {
-  $('tools').replaceChildren(
-    ...(tools.length ? tools.map(toolItem) : [el('li', { className: 'muted' }, ['No tools.'])]),
-  );
+  const ids = new Set(tools.map((tool) => tool.id));
+  for (const [id, card] of cards) {
+    if (ids.has(id)) continue;
+    card.remove();
+    cards.delete(id);
+  }
+  tools.forEach((tool, index) => {
+    if (!cards.has(tool.id)) cards.set(tool.id, toolItem(tool));
+    const card = cards.get(tool.id);
+    const current = $('tools').children[index];
+    if (current !== card) $('tools').insertBefore(card, current ?? null);
+  });
+  $('no-tools').hidden = tools.length > 0;
 }
 
 function toolItem(tool) {
@@ -138,7 +157,8 @@ $('diagnose').addEventListener('click', async () => {
   );
 });
 
-// A reload or navigation replaces the content script; the new one says hello once it runs.
+// The content script says hello when it starts (load, reload, navigation) and when its page comes back from the
+// back/forward cache. Either way the old Port is closed: connect again.
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (msg?.type === 'webmcp-content-ready' && sender.tab?.id === tabId && sender.frameId === 0) connect(tabId);
 });
