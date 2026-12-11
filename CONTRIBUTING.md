@@ -24,11 +24,35 @@ commit message.
 | `pnpm build` | builds ESM, `.d.ts` and the IIFE into `dist/` (tsdown) |
 | `pnpm test` | unit tests (vitest) |
 | `pnpm test:types` | type tests (`*.test-d.ts`) |
+| `pnpm test:compat` | compiles a sample client against the built `dist/*.d.ts` with TypeScript 5.0, 6.0 and 7.0 (run `pnpm build` first) |
 | `pnpm typecheck` | `tsc` for the core, `src/extension` and `e2e/` |
 | `pnpm e2e:install` | downloads Chrome for Testing 157 (pinned), stable and beta into `.cache/cft` |
 | `pnpm test:e2e` | Playwright on Chrome for Testing with WebMCP enabled (`--enable-features=WebMCP`) |
 | `pnpm lint` / `pnpm format` | Biome check / fix |
 | `pnpm check:pkg` | `attw` (ESM only) and `publint` on the packed package |
+| `pnpm size` | size budgets in `.size-limit.json`, minified and gzipped (run `pnpm build` first) |
+
+A nightly CI run repeats the e2e tests on Chrome for Testing beta and canary. To try canary locally:
+`pnpm e2e:install canary`, then `pnpm test:e2e --project=cft-canary`.
+
+## Try a local build in your own project
+
+No npm release is needed. Pack the library:
+
+```sh
+pnpm build
+pnpm pack
+```
+
+Then install the tarball in your project:
+
+```sh
+npm install /path/to/webmcp-consumer/webmcp-consumer-0.0.0.tgz
+```
+
+After a change, build, pack and install again. If your package manager keeps the old copy (same version number),
+remove the package first. To try the library without a project of your own, use
+[`examples/minimal-extension`](examples/minimal-extension).
 
 ## Commit messages
 
