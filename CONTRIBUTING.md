@@ -23,12 +23,16 @@ commit message.
 |---|---|
 | `pnpm build` | builds ESM, `.d.ts` and the IIFE into `dist/` (tsdown) |
 | `pnpm test` | unit tests (vitest) |
+| `pnpm test:coverage` | unit tests with coverage; fails when `src/core` drops below 90% |
 | `pnpm test:types` | type tests (`*.test-d.ts`) |
 | `pnpm test:compat` | compiles a sample client against the built `dist/*.d.ts` with TypeScript 5.0, 6.0 and 7.0 (run `pnpm build` first) |
 | `pnpm typecheck` | `tsc` for the core, `src/extension` and `e2e/` |
 | `pnpm e2e:install` | downloads Chrome for Testing 157 (pinned), stable and beta into `.cache/cft` |
 | `pnpm test:e2e` | Playwright on Chrome for Testing with WebMCP enabled (`--enable-features=WebMCP`) |
 | `pnpm lint` / `pnpm format` | Biome check / fix |
+| `pnpm check:unused` | unused files, exports and dependencies (knip, `knip.json`) |
+| `pnpm api:check` / `pnpm api:update` | compares the public API in `dist/` with the reports in `etc/*.api.md` / updates them (run `pnpm build` first) |
+| `pnpm docs:api` | API reference from TSDoc into `site/` (TypeDoc; not committed, not deployed) |
 | `pnpm check:pkg` | `attw` (ESM only) and `publint` on the packed package |
 | `pnpm size` | size budgets in `.size-limit.json`, minified and gzipped (run `pnpm build` first) |
 
@@ -87,6 +91,12 @@ pnpm changeset
 
 While the package is on `0.x`, breaking changes are minor bumps. Releases are cut by the release workflow only
 (npm trusted publishing with provenance); nobody publishes from a local machine.
+
+## Public API reports
+
+`etc/` holds one API Extractor report per subpath (`core`, `rpc`, `utils`, `extension`). CI fails when the built types
+no longer match them. If you change the public API on purpose, run `pnpm build` and `pnpm api:update` and commit the
+changed report, so the API change is visible in the PR.
 
 ## Adding an issue code
 

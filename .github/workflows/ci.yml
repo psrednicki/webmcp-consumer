@@ -32,9 +32,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
+      - run: pnpm check:unused
+      - run: pnpm test:coverage
       - run: pnpm test:types
       - run: pnpm build
+      - run: pnpm api:check
+      - run: pnpm docs:api
       - run: pnpm check:pkg
       - run: pnpm test:compat
       - run: pnpm size

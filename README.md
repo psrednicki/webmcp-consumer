@@ -201,7 +201,7 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
 });
 ```
 
-Here `connect(tabId)` is your function with the side-panel code above. The [example](examples/minimal-extension) does
+Here `connect(tabId)` is your function with the side-panel code above. The [example](examples/minimal-extension/README.md) does
 all of this.
 
 ### Diagnostics (`/extension`)
@@ -281,7 +281,7 @@ async function ask(question) {
 
 ## Example
 
-[`examples/minimal-extension`](examples/minimal-extension): a content script with `createWebMCP()` and
+[`examples/minimal-extension`](examples/minimal-extension/README.md): a content script with `createWebMCP()` and
 `exposeWebMCP()`, and a side panel that lists the tools, runs them and calls `diagnoseTab()`. Its README gets it
 running in a few minutes.
 

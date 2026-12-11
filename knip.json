@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "entry": [
+    "playwright.config.ts",
+    "e2e/**/*.spec.ts",
+    "e2e/server.ts",
+    "e2e/pages/*.js",
+    "e2e/{extension,spikes/extension}/*.js",
+    "scripts/*.ts",
+    "test/compat/client.ts"
+  ],
+  "project": ["**/*.{js,ts}", "!examples/**"],
+  "playwright": false
+}
