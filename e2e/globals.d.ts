@@ -16,5 +16,9 @@ declare global {
     otherOrigin?: string;
     hasWaitForToolsUntil?: boolean;
     otReady?: boolean;
+    /** The library's IIFE global, after `injectLibrary()`. */
+    WebMCPConsumer: typeof import('../src/index');
+    /** The instance a test created in the page. */
+    webmcp: import('../src/index').WebMCPConsumer;
   }
 }

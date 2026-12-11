@@ -130,14 +130,16 @@ Full catalog of codes and hints: [06-errors-and-diagnostics.md](06-errors-and-di
 ### Internals
 - Each list read maps native `Tool` objects to slots and keeps the **newest** native object per slot in page memory:
   `executeTool` needs it and `JSON.stringify(tool)` yields `{}`. `getNativeTool(id)` returns it.
-- `toolchange` → debounce → full `getTools()` → diff by slot and definition fingerprint.
+- `toolchange` → debounce (a burst is read at the latest after 10 windows) → full `getTools()` → diff by slot and
+  definition fingerprint. Descriptors are frozen: the registry resolves names with the same objects clients get.
 - If `executeTool` rejects with `NotFoundError` while the definition is unchanged (a re-registration raced the call),
   the library re-reads the list once and retries. `NotFoundError` means the tool did not run, so this is safe.
 - Timeout and cancel abort the `signal` passed to `executeTool` with reasons the library recognizes, so `timeout` and
   `cancelled` are told apart from a navigation of the tool's document (`navigated`, P31). `result` settles on timeout even if the page
   ignores the signal.
 - On `pagehide` the library settles calls still in flight as `{ status: 'navigated' }`, so `/rpc` can deliver them
-  before the content script goes away (spike S12).
+  before the content script goes away (spike S12), and aborts them, so a tool does not finish unobserved when the
+  page returns from the bfcache.
 - Compat layer (Chrome ≥ 157): `source ?? window`; `== null` checks, because 157–159 return `undefined` where 160+
   returns `null`; an empty `title` is omitted; the result string goes through `JSON.parse` with a fallback to the raw string (tools may return plain strings, S6);
   `null` and an `AbortError` we did not cause → `navigated` (P31); 157's `UnknownError` → `tool-failed` (P33).
