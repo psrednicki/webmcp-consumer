@@ -24,8 +24,9 @@ commit message.
 | `pnpm build` | builds ESM, `.d.ts` and the IIFE into `dist/` (tsdown) |
 | `pnpm test` | unit tests (vitest) |
 | `pnpm test:types` | type tests (`*.test-d.ts`) |
-| `pnpm typecheck` | `tsc` for the core and for `src/extension` |
-| `pnpm test:e2e` | Playwright on Chrome for Testing with WebMCP enabled |
+| `pnpm typecheck` | `tsc` for the core, `src/extension` and `e2e/` |
+| `pnpm e2e:install` | downloads Chrome for Testing 157 (pinned), stable and beta into `.cache/cft` |
+| `pnpm test:e2e` | Playwright on Chrome for Testing with WebMCP enabled (`--enable-features=WebMCP`) |
 | `pnpm lint` / `pnpm format` | Biome check / fix |
 | `pnpm check:pkg` | `attw` (ESM only) and `publint` on the packed package |
 
