@@ -98,7 +98,9 @@ beforeEach(() => {
   webmcp = createWebMCP({ debounceMs: 5 });
   link = connect();
   stop = exposeWebMCP(webmcp, link.page);
-  remote = createRemoteWebMCP(link.remote, { channelTimeoutMs: 200 });
+  // Default channel timeout: a short one turns a slow first handshake on a cold CI runner into no-receiver.
+  // Timeout behaviour is covered below with remotes of its own.
+  remote = createRemoteWebMCP(link.remote);
 });
 
 afterEach(() => {
