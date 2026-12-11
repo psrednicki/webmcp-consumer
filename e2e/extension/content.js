@@ -1,6 +1,7 @@
 // Content script (ISOLATED world) of the core test extension. `webmcp-consumer.iife.js` is copied next to this
 // file by the e2e helper and loads first. Answers `cs-run` requests from the page (same protocol as the spike
-// extension, see `inContentScript` in e2e/fixtures.ts).
+// extension, see `inContentScript` in e2e/fixtures.ts), and serves `/rpc` on Ports named `webmcp` from the service
+// worker.
 
 const errorInfo = (e) => ({ name: e?.name ?? typeof e, message: e?.message ?? String(e) });
 
@@ -30,4 +31,22 @@ addEventListener('message', async (e) => {
     result = { thrown: errorInfo(err) };
   }
   postMessage({ spike: 'cs-result', id, result }, '*');
+});
+
+const portChannel = (port) => ({
+  send: (msg) => port.postMessage(msg),
+  onMessage(cb) {
+    port.onMessage.addListener(cb);
+    return () => port.onMessage.removeListener(cb);
+  },
+  onClose(cb) {
+    const listener = () => cb();
+    port.onDisconnect.addListener(listener);
+    return () => port.onDisconnect.removeListener(listener);
+  },
+});
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== 'webmcp') return;
+  WebMCPConsumer.exposeWebMCP(WebMCPConsumer.createWebMCP(), portChannel(port));
 });

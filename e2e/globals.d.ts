@@ -17,7 +17,7 @@ declare global {
     hasWaitForToolsUntil?: boolean;
     otReady?: boolean;
     /** The library's IIFE global, after `injectLibrary()`. */
-    WebMCPConsumer: typeof import('../src/index');
+    WebMCPConsumer: typeof import('../src/iife');
     /** The instance a test created in the page. */
     webmcp: import('../src/index').WebMCPConsumer;
   }
