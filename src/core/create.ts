@@ -6,6 +6,7 @@ import { getModelContext } from './compat';
 import { type ExecuteContext, executeTool, type InflightCall } from './execute';
 import { createIssue, mapGetToolsError } from './issues';
 import { emit, subscribe } from './listeners';
+import { INSTANCE_KEY_NAME, MARKER_VERSION } from './marker';
 import { detectSupport } from './support';
 import { ToolRegistry } from './tools';
 import type {
@@ -18,7 +19,7 @@ import type {
 } from './types';
 
 /** Global marker of the shared instance (also read by the `/extension` probe). */
-export const INSTANCE_KEY: unique symbol = Symbol.for('webmcp-consumer.instance') as never;
+export const INSTANCE_KEY: unique symbol = Symbol.for(INSTANCE_KEY_NAME) as never;
 
 /** Default debounce of `toolchange` bursts. */
 export const DEFAULT_DEBOUNCE_MS = 100;
@@ -27,6 +28,8 @@ export const DEFAULT_DEBOUNCE_MS = 100;
 const MAX_WAIT_FACTOR = 10;
 
 type Shared = {
+  /** Marker version, read by the `/extension` probe. */
+  v: typeof MARKER_VERSION;
   instance: WebMCPConsumer;
   options: CreateWebMCPOptions;
   reportDuplicate(ignored: string[]): void;
@@ -242,6 +245,7 @@ function createInstance(options: CreateWebMCPOptions, onDestroy: () => void): Sh
   };
 
   return {
+    v: MARKER_VERSION,
     instance,
     options,
     reportDuplicate: (ignored) =>
