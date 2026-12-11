@@ -68,6 +68,50 @@ test('a tab without host permission → missing-host-permission', async ({ launc
   expect(explained?.hint).toContain('"host_permissions": ["http://127.0.0.1/*"]');
 });
 
+test('host permissions are checked by origin and port', async ({ launchWithExtension }) => {
+  // A port-specific grant must not be reported as missing (permissions.contains is asked about the exact port).
+  const url = `${ORIGIN}/imperative.html`;
+  const port = new URL(ORIGIN).port;
+  const path = await prepareCoreExtension((manifest) => ({
+    ...manifest,
+    host_permissions: [`http://localhost:${port}/*`],
+  }));
+  const { context, serviceWorker } = await launchWithExtension({ path });
+  const page = await context.newPage();
+  await page.goto(url);
+  await pageReady(page);
+  const report = await serviceWorker.evaluate(async (url) => {
+    const tabId = await e2e.tabId(url);
+    await e2e.hold(tabId);
+    return e2e.diagnoseTab(tabId);
+  }, url);
+  expect(report).toMatchObject({ ok: true, issues: [] });
+});
+
+test('a host reached only by the content script → missing-host-permission warning', async ({ launchWithExtension }) => {
+  // permissions.contains is true for content script hosts, but scripting.executeScript is not allowed there.
+  const path = await prepareCoreExtension((manifest) => ({ ...manifest, host_permissions: [] }));
+  const { context, serviceWorker } = await launchWithExtension({ path });
+  const page = await context.newPage();
+  const url = `${ORIGIN}/imperative.html`;
+  await page.goto(url);
+  await pageReady(page);
+
+  const out = await serviceWorker.evaluate(async (url) => {
+    const tabId = await e2e.tabId(url);
+    return {
+      contains: await chrome.permissions.contains({ origins: ['http://localhost/*'] }),
+      executed: await e2e.explain(() => chrome.scripting.executeScript({ target: { tabId }, func: () => 1 })),
+      report: await e2e.diagnoseTab(tabId),
+    };
+  }, url);
+  expect(out.contains).toBe(true);
+  expect(out.executed).toMatchObject({ code: 'missing-host-permission' });
+  expect(codes(out.report)).toEqual(['missing-host-permission']);
+  expect(out.report.issues[0]?.severity).toBe('warning');
+  expect(out.report.ok).toBe(true);
+});
+
 test('without the tabs permission the URL is unreadable → missing-host-permission', async ({ launchWithExtension }) => {
   const path = await prepareCoreExtension((manifest) => ({ ...manifest, permissions: ['scripting'] }));
   const { context, serviceWorker } = await launchWithExtension({ path });

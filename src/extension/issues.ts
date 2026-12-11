@@ -4,7 +4,7 @@
  * `no-receiver` and `protocol-mismatch` from the `/rpc` table and `unknown-error` from the core table.
  */
 import { ISSUES_DOCS, type IssueSpec, toCause } from '../core/issues';
-import type { IssueCode, WebMCPIssue } from '../core/types';
+import type { IssueCode, IssueSeverity, WebMCPIssue } from '../core/types';
 
 /** A code `/extension` raises. */
 export type ExtensionIssueCode = Extract<
@@ -85,15 +85,18 @@ export const EXTENSION_ISSUES: Readonly<Record<ExtensionIssueCode, IssueSpec>> =
   },
 };
 
-/** Builds an issue from the `/extension` table. `detail` is appended to the hint (e.g. a manifest snippet). */
+/**
+ * Builds an issue from the `/extension` table. `detail` is appended to the hint (e.g. a manifest snippet);
+ * `severity` overrides the table's default where a case is milder (e.g. a host reached only by a content script).
+ */
 export function createExtensionIssue(
   code: ExtensionIssueCode,
-  extra: { message?: string; detail?: string; cause?: unknown } = {},
+  extra: { message?: string; detail?: string; cause?: unknown; severity?: IssueSeverity } = {},
 ): WebMCPIssue {
   const spec = EXTENSION_ISSUES[code];
   const issue: WebMCPIssue = {
     code,
-    severity: spec.severity,
+    severity: extra.severity ?? spec.severity,
     message: extra.message ?? spec.message,
     hint: extra.detail === undefined ? spec.hint : `${spec.hint} ${extra.detail}`,
     docs: ISSUES_DOCS,

@@ -82,3 +82,11 @@ export function restrictionOf(url: URL): string | undefined {
 export function originPattern(url: URL): string {
   return url.protocol === 'file:' ? 'file:///*' : `${url.protocol}//${url.hostname}/*`;
 }
+
+/**
+ * The pattern to ask `chrome.permissions.contains` about: the tab's origin including its port, because a granted
+ * `http://localhost:4317/*` does not contain `http://localhost/*` (any port). Paths are ignored by Chrome.
+ */
+export function grantPattern(url: URL): string {
+  return url.protocol === 'file:' ? 'file:///*' : `${url.protocol}//${url.host}/*`;
+}

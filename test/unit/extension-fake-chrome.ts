@@ -1,6 +1,7 @@
 // A fake, read-only `chrome.*` for the `/extension` unit tests. Error messages are the ones spike S8 recorded.
 
 import { type Mock, vi } from 'vitest';
+import { matchesPattern } from '../../src/extension/match';
 
 export type FakeManifest = {
   permissions?: string[];
@@ -62,7 +63,12 @@ export function installFakeChrome(options: FakeChromeOptions = {}): FakeChrome {
     extension: { isAllowedFileSchemeAccess: vi.fn(async () => options.fileAccess ?? false) },
     permissions: {
       contains: vi.fn(async ({ origins = [] }: { origins?: string[] }) =>
-        origins.every((origin) => granted.includes(origin)),
+        // A queried pattern is contained when a granted pattern matches it (any port = port 0 never matches a port).
+        origins.every((origin) => {
+          const sample = new URL(origin.replace('/*', '/'));
+          if (/^[a-z]+:\/\/[^/:]+\/\*$/.test(origin) && sample.protocol !== 'file:') sample.port = '1';
+          return granted.some((pattern) => pattern === origin || matchesPattern(pattern, sample));
+        }),
       ),
     },
     scripting:

@@ -238,6 +238,8 @@ describe('extension issue catalog', () => {
     const issue = createExtensionIssue('missing-host-permission', { detail: 'x', cause: new Error('m') });
     expect(issue.hint).toBe(`${EXPECTED_EXTENSION_HINTS['missing-host-permission']} x`);
     expect(issue.cause).toEqual({ name: 'Error', message: 'm' });
+    expect(createExtensionIssue('missing-host-permission', { severity: 'warning' }).severity).toBe('warning');
+    expect(EXTENSION_ISSUES['missing-host-permission'].severity).toBe('error');
   });
 
   it('the hints match docs/06', () => {

@@ -194,6 +194,18 @@ describe('diagnoseTab', () => {
     expect(chrome.scripting?.executeScript).not.toHaveBeenCalled();
   });
 
+  it('a host reached only by a content script → warning missing-host-permission, probe skipped', async () => {
+    const chrome = installFakeChrome({ manifest: { ...HEALTHY_MANIFEST, host_permissions: [] } });
+    const report = await diagnoseTab(1);
+    expect(codes(report)).toEqual(['missing-host-permission']);
+    expect(report.issues[0]).toMatchObject({ severity: 'warning' });
+    expect(report.issues[0]?.message).toContain('The content script runs on this page');
+    expect(report.issues[0]?.hint).toContain('"host_permissions": ["http://localhost/*"]');
+    expect(report.ok).toBe(true);
+    expect(chrome.permissions.contains).not.toHaveBeenCalled();
+    expect(chrome.scripting?.executeScript).not.toHaveBeenCalled();
+  });
+
   it('activeTab counts as a host permission; the probe decides', async () => {
     const chrome = installFakeChrome({
       tab: { url: 'https://shop.example/cart' },
@@ -243,8 +255,21 @@ describe('diagnoseTab', () => {
     });
     const report = await diagnoseTab(1);
     expect(codes(report)).toEqual(['host-permission-not-granted']);
-    expect(chrome.permissions.contains).toHaveBeenCalledWith({ origins: ['http://localhost/*'] });
+    expect(chrome.permissions.contains).toHaveBeenCalledWith({ origins: ['http://localhost:4317/*'] });
     expect(chrome.scripting?.executeScript).not.toHaveBeenCalled();
+  });
+
+  it('asks for the granted origin with its port', async () => {
+    const chrome = installFakeChrome({
+      manifest: {
+        ...HEALTHY_MANIFEST,
+        host_permissions: ['http://localhost:4317/*'],
+        content_scripts: [{ matches: ['http://localhost:4317/*'] }],
+      },
+      granted: ['http://localhost:4317/*'],
+    });
+    expect(codes(await diagnoseTab(1))).toEqual([]);
+    expect(chrome.permissions.contains).toHaveBeenCalledWith({ origins: ['http://localhost:4317/*'] });
   });
 
   it('library not loaded in the tab → library-not-loaded', async () => {

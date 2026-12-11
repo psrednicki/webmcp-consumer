@@ -86,7 +86,7 @@ that reads the library's global marker). It never injects the library, requests 
 
 | Code | Severity | When | Hint |
 |---|---|---|---|
-| `missing-host-permission` | error | the tab's URL cannot be read, no `host_permissions` / `optional_host_permissions` / `content_scripts.matches` / `activeTab` covers it, or Chrome says so | "Add a matching `host_permissions` entry to the manifest or use `activeTab`." plus the entry for the tab's origin, e.g. `"host_permissions": ["https://shop.example/*"]` |
+| `missing-host-permission` | error (warning when only a content script covers the page) | the tab's URL cannot be read, no `host_permissions` / `optional_host_permissions` / `activeTab` covers it, or Chrome says so | "Add a matching `host_permissions` entry to the manifest or use `activeTab`." plus the entry for the tab's origin, e.g. `"host_permissions": ["https://shop.example/*"]` |
 | `restricted-url` | error | `chrome://` and other browser schemes, other extensions, the Chrome Web Store, `view-source:`, a path ending in `.pdf` | "Extensions cannot access this page (`chrome://` and other browser pages, other extensions, the Chrome Web Store, `view-source:`, the PDF viewer). Use a regular web page." |
 | `file-access-disabled` | error | a `file://` tab and `isAllowedFileSchemeAccess()` is false | "Enable 'Allow access to file URLs' in the extension details (`chrome://extensions`)." |
 | `missing-permission` | warning | no `scripting` in `permissions` | "Add to manifest: `"permissions": ["scripting"]` (needed for programmatic injection and for the `diagnoseTab()` probe)." |
@@ -109,14 +109,19 @@ Checks run cheapest first. Each adds a `WebMCPIssue`:
 4. **Manifest** (`chrome.runtime.getManifest()`):
    - no `scripting` in `permissions` → warning `missing-permission` (needed for programmatic injection and for the
      probe in step 6);
-   - no `host_permissions` / `optional_host_permissions` / `content_scripts.matches` / `activeTab` matching the URL
-     → `missing-host-permission` with the manifest entry for the tab's origin;
+   - no `host_permissions` / `optional_host_permissions` / `activeTab` matching the URL → `missing-host-permission`
+     with the manifest entry for the tab's origin, and no probe. When a content script covers the URL it is a
+     **warning**: the content script runs, but `scripting.executeScript` does not (content script hosts make
+     `permissions.contains` true, yet `executeScript` fails with "Cannot access contents of url"; seen in e2e on
+     157/159/160), so the library cannot be checked;
    - the manifest declares `content_scripts` and none matches the URL → warning `content-script-not-matching`
      (no `content_scripts` at all means the client injects programmatically: no issue);
    - `minimum_chrome_version` missing or < 157 → warning `min-chrome-version`.
 5. **Granted permissions**: the host is declared and `chrome.permissions.contains({ origins: ['<origin>/*'] })` is
-   false → `host-permission-not-granted`. With `activeTab` only, the grant is not visible here; the probe tells.
-6. **Probe in the tab** (only when the extension has `scripting` and nothing above is an error):
+   false → `host-permission-not-granted`. The origin keeps its port: a granted `http://localhost:4317/*` does not
+   contain `http://localhost/*`; paths are ignored. With `activeTab` only, the grant is not visible here; the probe tells.
+6. **Probe in the tab** (only when the extension has `scripting`, a host permission or `activeTab`, and nothing
+   above is an error):
    `scripting.executeScript({ target: { tabId, frameIds: [0] }, func })` in the ISOLATED world, where content
    scripts run (spike S9). It reads the global marker of the shared instance:
    - no marker → `library-not-loaded`;

@@ -7,7 +7,7 @@ import type { WebMCPIssue } from '../core/types';
 import { createRpcIssue } from '../rpc/issues';
 import { explainChromeError } from './explain';
 import { createExtensionIssue } from './issues';
-import { matchesAny, originPattern, restrictionOf } from './match';
+import { grantPattern, matchesAny, originPattern, restrictionOf } from './match';
 import type { DiagnoseReport } from './types';
 
 /** Minimum Chrome version with WebMCP. */
@@ -115,7 +115,9 @@ function report(issues: WebMCPIssue[], chromeVersion: number, url?: string): Dia
  * `file-access-disabled`, the manifest (`missing-permission`, `missing-host-permission`,
  * `content-script-not-matching`, `min-chrome-version`), granted permissions (`host-permission-not-granted`), then the
  * probe (`library-not-loaded`, the core `support` issue, `protocol-mismatch`). The probe runs only when nothing
- * before it is an error and the extension has the `scripting` permission. A closed tab gives `tab-closed`.
+ * before it is an error, the extension has the `scripting` permission and a host permission (or `activeTab`) for
+ * the tab. A host reached only by a content script gives a `missing-host-permission` warning: the content script
+ * works, but the probe cannot run. A closed tab gives `tab-closed`.
  *
  * @param tabId - The `chrome.tabs.Tab.id` to check.
  * @returns A plain report; `ok` is `false` when any issue is an error. Never rejects for tab or permission problems.
@@ -183,34 +185,41 @@ export async function diagnoseTab(tabId: number): Promise<DiagnoseReport> {
   // 4. Manifest.
   manifestBasics(manifest, issues);
   const scripts = manifest.content_scripts ?? [];
+  // Content script hosts make `permissions.contains` true, but not `scripting.executeScript` (e2e): only
+  // host_permissions, optional_host_permissions and activeTab count for the probe.
   const declaredHost = matchesAny(
-    [
-      ...(manifest.host_permissions ?? []),
-      ...(manifest.optional_host_permissions ?? []),
-      ...scripts.flatMap((script) => script.matches ?? []),
-    ],
+    [...(manifest.host_permissions ?? []), ...(manifest.optional_host_permissions ?? [])],
     url,
   );
   const activeTab = (manifest.permissions ?? []).includes('activeTab');
+  const scriptMatches = scripts.some(
+    (script) => matchesAny(script.matches, url) && !matchesAny(script.exclude_matches, url),
+  );
   const pattern = originPattern(url);
+  const snippet = `Add to manifest: \`"host_permissions": ["${pattern}"]\`.`;
+  let canProbe = true;
   if (!declaredHost && !activeTab) {
+    canProbe = false;
     issues.push(
-      createExtensionIssue('missing-host-permission', {
-        detail: `Add to manifest: \`"host_permissions": ["${pattern}"]\`.`,
-      }),
+      scriptMatches
+        ? createExtensionIssue('missing-host-permission', {
+            severity: 'warning',
+            message:
+              'The content script runs on this page, but without a host permission `chrome.scripting.executeScript` ' +
+              '(programmatic injection and the `diagnoseTab()` probe) cannot reach it, so the library was not checked.',
+            detail: snippet,
+          })
+        : createExtensionIssue('missing-host-permission', { detail: snippet }),
     );
   }
-  if (
-    scripts.length > 0 &&
-    !scripts.some((script) => matchesAny(script.matches, url) && !matchesAny(script.exclude_matches, url))
-  ) {
+  if (scripts.length > 0 && !scriptMatches) {
     issues.push(
       createExtensionIssue('content-script-not-matching', { detail: `Pattern for this tab: \`${pattern}\`.` }),
     );
   }
 
   // 5. Granted permissions. With `activeTab` only, the grant is not visible here; the probe tells.
-  if (declaredHost && !(await chrome.permissions.contains({ origins: [pattern] }))) {
+  if (declaredHost && !(await chrome.permissions.contains({ origins: [grantPattern(url)] }))) {
     issues.push(
       createExtensionIssue(
         'host-permission-not-granted',
@@ -225,7 +234,7 @@ export async function diagnoseTab(tabId: number): Promise<DiagnoseReport> {
   }
 
   // 6. Probe.
-  if (chrome.scripting !== undefined && !issues.some((issue) => issue.severity === 'error')) {
+  if (canProbe && chrome.scripting !== undefined && !issues.some((issue) => issue.severity === 'error')) {
     await probeTab(tabId, issues);
   }
   return report(issues, chromeVersion, rawUrl);
