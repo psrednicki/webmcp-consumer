@@ -160,8 +160,8 @@ Order: `types.ts` → `issues.ts` → `compat.ts` → `support.ts` → `tools.ts
   (default 100 ms); `scope: 'all' | 'local'`.
 - `execute(idOrName, input, { timeoutMs, signal })` → `{ result: Promise<ToolResult>, cancel() }`: name resolution
   after waiting for `ready` (P22); default `timeoutMs` 60 000, `Infinity` disables it (P21);
-  (local → only match → `ambiguous-name`); `timeout` / `cancelled` / `aborted` via abort reasons; one re-read and retry
-  on `NotFoundError` with an unchanged definition; `pagehide` → `navigated`.
+  (local → only match → `ambiguous-name`); `timeout` / `cancelled` via abort reasons, any other `AbortError` →
+  `navigated` (P31); one re-read and retry on `NotFoundError` with an unchanged definition; `pagehide` → `navigated`.
 - `onActivity`, `onIssue`, `issues`, `getNativeTool(id)`, `destroy()`.
 - Idempotency: one shared instance per frame + warning `multiple-instances` naming ignored options; `destroy()` affects
   every holder.

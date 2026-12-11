@@ -44,24 +44,28 @@ interface ModelContext : EventTarget {
   - Fields: `name, title, description, origin, inputSchema, outputSchema, annotations, source`
     (`source` is a WindowProxy; called `window` before Chrome 160).
   - `inputSchema` and `outputSchema` are parsed objects (a deep copy, since Chrome 155). They and `annotations` are
-    `null` when absent (Chrome 160+) or `undefined` (before 160). `title` is the empty string when absent.
+    `null` when absent (Chrome 159+) or `undefined` (157–158, spike S11). `title` is the empty string when absent.
+    When `annotations` are given, all four flags are filled in (default `false`).
+  - Chrome 157 returns a **plain object** (own enumerable fields, `JSON.stringify` throws on the circular `window`);
+    159+ return a `Tool` interface object with getters (spike S11).
   - **Every call creates new `Tool` objects.** A registration is identified by an internal id that is not exposed,
     so comparing objects from different calls with `===` says nothing about the registration (spike S10).
   - Scope: by default the calling document **and every other same-origin document in the frame tree**.
     Names are unique only within one document, so the same name can appear once per frame.
-- **`JSON.stringify(tool)` yields `{}`**, `{ ...tool }` copies nothing and `structuredClone(tool)` throws (Chrome 160) —
+- **`JSON.stringify(tool)` yields `{}`**, `{ ...tool }` copies nothing and `structuredClone(tool)` throws (Chrome 159+) —
   fields must be read explicitly.
 - `executeTool(toolObj, inputObject?, { signal? })`:
   - the first argument is the `Tool` object from `getTools()` (not a name);
-  - input is an object (since 155; JSON string input is deprecated). The browser serializes it and rejects with
-    `TypeError` if it is not JSON-serializable or does not serialize to an object. It does **not** validate
-    the input against `inputSchema`;
-  - result is a JSON string, or `null` when the tool triggered a navigation. Only a caller in **another** document
-    receives that `null`: when the caller is the navigating document itself, the call is cancelled and the caller's
-    context goes away with the document (spike S12);
+  - input is an object or an array (since 155; JSON string input is deprecated). The browser serializes it and
+    rejects with `TypeError` if it is a primitive or `null` or not JSON-serializable (BigInt, cycles); `undefined`
+    becomes `{}`. It does **not** validate the input against `inputSchema` (spike S13);
+  - result is a string: a string returned by the tool comes back **verbatim**, any other value is `JSON.stringify`-ed
+    (`undefined` → `"undefined"`, spike S6). It is `null` only when a **declarative** form's submit navigated. An
+    imperative tool whose document navigates or reloads mid-call rejects with `AbortError` (157: `UnknownError`,
+    spike S3). A caller in the navigating document itself never sees a result: its context goes away (spike S12);
   - a `Tool` identifies **one specific registration** — after re-registration under the same name the old object
-    rejects with `NotFoundError`;
-  - aborting `signal` rejects with `signal.reason`.
+    rejects with `NotFoundError` (159+; Chrome 157 runs the new registration, spike S10);
+  - aborting `signal` rejects with `signal.reason` (the same object); the page's tool sees a generic `AbortError`.
 - `waitForToolsUntil` does **not** delay `getTools()`. Chrome's own agent waits for it; the spec gives other consumers
   no readiness signal (spike S4).
 - Events on `document.modelContext` (since 156; on `window` before):
@@ -72,11 +76,11 @@ interface ModelContext : EventTarget {
 ### `executeTool` errors
 | Error | When |
 |---|---|
-| `NotFoundError` | the tool no longer exists (unregistered or re-registered) |
-| `OperationError` | `execute` threw / the result is not serializable |
-| `AbortError` | the target document unloaded |
+| `NotFoundError` | the tool no longer exists (unregistered or re-registered); 157: `UnknownError` |
+| `OperationError` | `execute` threw or rejected / the result is not serializable; 157: `UnknownError` |
+| `AbortError` | the target document navigated or unloaded mid-call; 157: `UnknownError` |
 | `signal.reason` | the caller aborted its `signal` (whatever value was passed to `abort()`) |
-| `TypeError` | the input is not JSON-serializable or does not serialize to an object |
+| `TypeError` | the input is a primitive, `null` or not JSON-serializable; or the first argument is not a `Tool` |
 | `NotSupportedError` | opaque origin |
 | `InvalidStateError` | the caller's or the target's document is not fully active |
 | `NotAllowedError` | the `tools` permission is not granted |

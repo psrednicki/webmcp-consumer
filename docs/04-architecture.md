@@ -67,7 +67,7 @@ const call = webmcp.execute('search_products', { query: 'shoes' }, { timeoutMs: 
 call.cancel();
 const result = await call.result;
 // { status: 'success', data, raw }
-// { status: 'navigated' }        — executeTool returned null, or the document unloaded during the call
+// { status: 'navigated' }        — the tool's document navigated (null, an AbortError we did not cause, or pagehide)
 // { status: 'error', error: WebMCPIssue & { retriable: boolean } }
 
 webmcp.onActivity(e => {});  // { type: 'activated' | 'cancelled', toolName } — tools of this document, any caller
@@ -104,7 +104,6 @@ type ToolDescriptor = {
   };
   origin: string;
   local: boolean;         // registered by this frame (source === window)
-  kind?: 'imperative' | 'declarative';  // if it can be determined (spike S5)
 };
 ```
 
@@ -135,13 +134,13 @@ Full catalog of codes and hints: [06-errors-and-diagnostics.md](06-errors-and-di
 - If `executeTool` rejects with `NotFoundError` while the definition is unchanged (a re-registration raced the call),
   the library re-reads the list once and retries. `NotFoundError` means the tool did not run, so this is safe.
 - Timeout and cancel abort the `signal` passed to `executeTool` with reasons the library recognizes, so `timeout` and
-  `cancelled` are told apart from `aborted` (target document unloaded). `result` settles on timeout even if the page
+  `cancelled` are told apart from a navigation of the tool's document (`navigated`, P31). `result` settles on timeout even if the page
   ignores the signal.
 - On `pagehide` the library settles calls still in flight as `{ status: 'navigated' }`, so `/rpc` can deliver them
   before the content script goes away (spike S12).
 - Compat layer (Chrome ≥ 157): `source ?? window`; `== null` checks, because 157–159 return `undefined` where 160+
-  returns `null`; an empty `title` is omitted; the result string goes through `JSON.parse` with a safe fallback;
-  `null` → `navigated`.
+  returns `null`; an empty `title` is omitted; the result string goes through `JSON.parse` with a fallback to the raw string (tools may return plain strings, S6);
+  `null` and an `AbortError` we did not cause → `navigated` (P31); 157's `UnknownError` → `tool-failed` (P33).
 - Listeners use `addEventListener` only — never `ontoolchange = …`, which would replace the page's or another
   consumer's handler.
 - Idempotent under repeated injection: one shared instance per frame (global marker). A second `createWebMCP()` returns

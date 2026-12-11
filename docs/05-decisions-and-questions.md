@@ -40,6 +40,15 @@
 | P29 | Skeleton (steps 1 and minimal 1b) is committed directly to local `master` (the default branch, P30); one push after local checks pass and with the owner's OK. From step 2 on, all work goes through branches and PRs |
 | P30 | The default branch is **`master`** (owner, 2026-12-11) |
 
+## Owner decisions — spike review (2026-12-11)
+
+| # | Decision |
+|---|---|
+| P31 | An `AbortError` we did not cause (the tool's document navigated or unloaded mid-call, S3) is reported as **`{ status: 'navigated' }`**, like `null`. The `aborted` code is dropped: with P31 and P33 nothing raises it any more |
+| P32 | **`kind` is dropped** from `ToolDescriptor`: nothing on the `Tool` object tells declarative tools apart (S5) |
+| P33 | Chrome 157 compat: `UnknownError` from `executeTool` maps to **`tool-failed`** with the original `cause`. Stale tools are detected by our own definition-version check, not by `NotFoundError` (157 runs stale `Tool` objects, S10) |
+| P34 | **Arrays are accepted as input**, as Chrome does (S13). `invalid-input` covers input that is not a JSON object or array |
+
 ## Technical decisions (recommendations)
 
 | # | Decision | Rationale |
@@ -128,6 +137,8 @@ writes the raw observations to `.cache/spike-results/<project>/`. "All" means th
 A rejected input never starts the tool (no `toolactivated`), so `invalid-input` is safe to report as "did not run".
 
 #### Proposals from the spikes (need the owner's OK before step 3)
+
+Decided on 2026-12-11: A → P31, B → P32, C → P33, D → P34. **E is not accepted** for now (stays open).
 
 - **A — navigation of imperative tools.** An `AbortError` that we did not cause means the tool's document navigated or
   unloaded mid-call. Today docs/06 maps it to the error `aborted`. Proposal: report it as

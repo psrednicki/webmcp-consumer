@@ -71,7 +71,7 @@ Checked 2026-12-11 (read `index.d.ts` from the tarball; 0.2.1 is still the lates
   export const CORE_ISSUES = { 'api-disabled': { severity: 'error', hint: '…' }, /* … */ } as const satisfies Partial<Record<IssueCode, IssueSpec>>;
   ```
   A unit test checks that the tables together cover every `IssueCode` exactly once.
-- **Generics for `execute`**: `execute<TData = unknown>(idOrName: string, input?: JsonObject, options?: ExecuteOptions): ToolCall<TData>` —
+- **Generics for `execute`**: `execute<TData = unknown>(idOrName: string, input?: JsonObject | JsonValue[], options?: ExecuteOptions): ToolCall<TData>` (arrays: P34) —
   the client may supply the result type. Runtime inference from `inputSchema` is impossible (schemas come from the page), so we do not promise it.
 - The `Channel` type for `/rpc` (with optional `onClose`) and the protocol message types are exported and versioned (`v: 1`)
   as a union discriminated by `type`.
