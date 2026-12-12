@@ -13,7 +13,7 @@ export type FakeManifest = {
 
 export type FakeChromeOptions = {
   /** The tab `tabs.get` returns, or an error it rejects with. */
-  tab?: { url?: string; pendingUrl?: string } | Error;
+  tab?: { url?: string; pendingUrl?: string; discarded?: boolean; frozen?: boolean } | Error;
   manifest?: FakeManifest;
   fileAccess?: boolean;
   /** Origins `permissions.contains` reports as granted. */

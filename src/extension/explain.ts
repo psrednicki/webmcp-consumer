@@ -35,7 +35,10 @@ function hostDetail(message: string): string | undefined {
  * | `Cannot access a chrome:// URL`, `cannot be scripted`, `Cannot access contents of url "chrome://…"` | `restricted-url` |
  * | `Cannot access contents of url`, `must request permission to access`, `Missing host permission for the tab` | `missing-host-permission` |
  * | `Extension context invalidated` | `extension-reloaded` |
- * | `No tab with id`, `The tab was closed` | `tab-closed` |
+ * | `No tab with id`, `No tab with given id`, `The tab was closed` | `tab-closed` |
+ * | `No document with id` | `page-changed` |
+ * | `Could not load file` | `library-file-missing` |
+ * | `Another debugger is already attached` | `debugger-busy` |
  *
  * @param err - Whatever the `chrome.*` call threw or rejected with.
  * @returns A plain, serializable issue.
@@ -72,10 +75,18 @@ export function explainChromeError(err: unknown): WebMCPIssue {
     /must request permission to access/i.test(message) ||
     /Missing host permission for the tab/i.test(message)
   ) {
-    const detail = hostDetail(message);
+    // Chrome says "contents of the page" also when the tab has no page at all (spike S15).
+    const unloaded = /contents of the page/i.test(message)
+      ? 'If the permission is there, the tab may be unloaded: check `tab.discarded`.'
+      : undefined;
+    const detail = hostDetail(message) ?? unloaded;
     return createExtensionIssue('missing-host-permission', detail === undefined ? extra : { ...extra, detail });
   }
   if (/Extension context invalidated/i.test(message)) return createExtensionIssue('extension-reloaded', extra);
-  if (/No tab with id|The tab was closed/i.test(message)) return createExtensionIssue('tab-closed', extra);
+  // Before `tab-closed`: the whole message is "No document with id … in tab with id …".
+  if (/No document with id/i.test(message)) return createExtensionIssue('page-changed', extra);
+  if (/No tab with (given )?id|The tab was closed/i.test(message)) return createExtensionIssue('tab-closed', extra);
+  if (/Could not load file/i.test(message)) return createExtensionIssue('library-file-missing', extra);
+  if (/Another debugger is already attached/i.test(message)) return createExtensionIssue('debugger-busy', extra);
   return createIssue('unknown-error', { message: `Unrecognized error from a chrome.* call: ${message}`, cause: err });
 }

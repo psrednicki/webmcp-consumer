@@ -142,7 +142,7 @@ function report(issues: WebMCPIssue[], chromeVersion: number, url?: string): Dia
  * library's global marker in the tab and, when the library found no WebMCP, whether the page itself has it. It never injects the library, changes permissions or sends messages.
  *
  * Checks run cheapest first: tab URL (`missing-host-permission` when the extension cannot read it), `restricted-url`,
- * `file-access-disabled`, the manifest (`missing-permission`, `missing-host-permission`,
+ * an unloaded or frozen tab (`tab-discarded`, `tab-frozen`), `file-access-disabled`, the manifest (`missing-permission`, `missing-host-permission`,
  * `content-script-not-matching`, `min-chrome-version`), granted permissions (`host-permission-not-granted`), then the
  * probe (`library-not-loaded`, the core `support` issue, `content-script-too-early`, `protocol-mismatch`). The probe runs only when nothing
  * before it is an error, the extension has the `scripting` permission and a host permission (or `activeTab`) for
@@ -207,12 +207,17 @@ export async function diagnoseTab(tabId: number): Promise<DiagnoseReport> {
     return report(issues, chromeVersion, rawUrl);
   }
 
-  // 3. file:// access.
+  // 3. Is there a running page? In a discarded tab `executeScript` fails with a misleading permission error, and in a
+  // frozen one it stays pending until the tab wakes up (spikes S15, S16): report both instead of probing.
+  if (tab.discarded) issues.push(createExtensionIssue('tab-discarded'));
+  else if (tab.frozen) issues.push(createExtensionIssue('tab-frozen'));
+
+  // 4. file:// access.
   if (url.protocol === 'file:' && !(await chrome.extension.isAllowedFileSchemeAccess())) {
     issues.push(createExtensionIssue('file-access-disabled'));
   }
 
-  // 4. Manifest.
+  // 5. Manifest.
   manifestBasics(manifest, issues);
   const scripts = manifest.content_scripts ?? [];
   // Content script hosts make `permissions.contains` true, but not `scripting.executeScript` (e2e): only
@@ -248,7 +253,7 @@ export async function diagnoseTab(tabId: number): Promise<DiagnoseReport> {
     );
   }
 
-  // 5. Granted permissions. With `activeTab` only, the grant is not visible here; the probe tells.
+  // 6. Granted permissions. With `activeTab` only, the grant is not visible here; the probe tells.
   if (declaredHost && !(await chrome.permissions.contains({ origins: [grantPattern(url)] }))) {
     issues.push(
       createExtensionIssue(
@@ -263,7 +268,7 @@ export async function diagnoseTab(tabId: number): Promise<DiagnoseReport> {
     );
   }
 
-  // 6. Probe.
+  // 7. Probe.
   if (canProbe && chrome.scripting !== undefined && !issues.some((issue) => issue.severity === 'error')) {
     await probeTab(tabId, issues);
   }

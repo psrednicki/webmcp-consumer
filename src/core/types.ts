@@ -72,7 +72,12 @@ export type IssueCode =
   | 'library-not-loaded'
   | 'content-script-too-early'
   | 'extension-reloaded'
-  | 'tab-closed';
+  | 'tab-closed'
+  | 'tab-discarded'
+  | 'tab-frozen'
+  | 'page-changed'
+  | 'library-file-missing'
+  | 'debugger-busy';
 
 /**
  * How serious an issue is. `info` issues (e.g. `no-tools`) describe the page, not a failure.

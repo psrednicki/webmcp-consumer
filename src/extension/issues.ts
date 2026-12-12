@@ -20,6 +20,11 @@ export type ExtensionIssueCode = Extract<
   | 'content-script-too-early'
   | 'extension-reloaded'
   | 'tab-closed'
+  | 'tab-discarded'
+  | 'tab-frozen'
+  | 'page-changed'
+  | 'library-file-missing'
+  | 'debugger-busy'
 >;
 
 /** Hints for every code `/extension` raises. */
@@ -91,6 +96,42 @@ export const EXTENSION_ISSUES: Readonly<Record<ExtensionIssueCode, IssueSpec>> =
     severity: 'error',
     message: 'The tab does not exist.',
     hint: 'The tab was closed (or the id is wrong). Stop using this tab id.',
+  },
+  'tab-discarded': {
+    severity: 'error',
+    message: 'Chrome unloaded this tab to save memory.',
+    hint:
+      'There is no page to run in. Load it with `chrome.tabs.reload(tabId)`, which keeps the tab in the background, ' +
+      'and wait for `status: "complete"`. Discarding gives the tab a new id: follow `chrome.tabs.onReplaced`.',
+  },
+  'tab-frozen': {
+    severity: 'error',
+    message: 'Chrome froze this background tab.',
+    hint:
+      'Nothing runs in a frozen tab: `executeScript` stays pending and runs later, when the tab wakes up. Check ' +
+      '`tab.frozen` before you inject, and activate the tab with `chrome.tabs.update(tabId, { active: true })`, or ' +
+      'reload it if you can lose its state.',
+  },
+  'page-changed': {
+    severity: 'error',
+    message: 'The tab shows another document now.',
+    hint:
+      'The page navigated or reloaded, so this `documentId` is gone and nothing ran. Inject the library again and ' +
+      'refresh the list.',
+  },
+  'library-file-missing': {
+    severity: 'error',
+    message: 'The file to inject is not in the extension.',
+    hint:
+      'Copy the library build into your extension (`webmcp-consumer.iife.js` or `webmcp-consumer.content.js` from ' +
+      '`node_modules/webmcp-consumer/dist/`), and give its path from the root of the extension if it is elsewhere.',
+  },
+  'debugger-busy': {
+    severity: 'error',
+    message: 'Another debugger is attached to this tab.',
+    hint:
+      'A tab takes one `chrome.debugger` session. If it is yours, reuse it or `destroy()` it first. If it belongs to ' +
+      'another extension, use an approach without the debugger.',
   },
 };
 
