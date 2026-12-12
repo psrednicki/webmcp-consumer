@@ -14,8 +14,8 @@ permissions, messaging, UI and the model loop stay yours.
   provide), `webmcp-consumer/extension` (read-only diagnostics for your manifest and the tab) and
   `webmcp-consumer/utils` (tool definitions for model APIs, confirmation rule, safe result text).
 
-> **Status:** 0.x, not yet published to npm. WebMCP is still experimental in Chrome, and the API can change until it
-> ships without a flag or origin trial.
+> **Status:** 0.x. WebMCP is still experimental in Chrome, and the API of this library can change until WebMCP ships
+> without a flag or origin trial.
 
 ## Requirements
 
