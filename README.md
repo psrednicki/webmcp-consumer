@@ -115,8 +115,9 @@ const [{ result }] = await chrome.scripting.executeScript({
 });
 ```
 
-Injecting twice is safe: a second `createWebMCP()` in the same frame returns the existing instance and reports
-`multiple-instances`.
+Injecting the library twice is safe: a second `createWebMCP()` in the same frame returns the existing instance and
+reports `multiple-instances`. Your own script needs a guard if it adds listeners; see
+[on demand with `/rpc`](#on-demand-with-rpc).
 
 ### Registered at runtime with `chrome.scripting.registerContentScripts`
 
@@ -203,6 +204,48 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
 
 Here `connect(tabId)` is your function with the side-panel code above. The [example](examples/minimal-extension/README.md) does
 all of this.
+
+### On demand with `/rpc`
+
+The library never injects itself, so nothing has to run on a page until you need it. Leave `content_scripts` out of the
+manifest, and inject just before you connect, from a service worker, side panel or popup. The permissions are the same as
+for [`executeScript`](#on-demand-with-chromescriptingexecutescript).
+
+```js
+// content.js
+if (!globalThis.webmcpServed) {
+  globalThis.webmcpServed = true;
+  const webmcp = WebMCPConsumer.createWebMCP();
+  chrome.runtime.onConnect.addListener((port) => {
+    if (port.name === 'webmcp') WebMCPConsumer.exposeWebMCP(webmcp, portChannel(port)); // portChannel: see above
+  });
+}
+```
+
+```js
+// service worker, side panel or popup
+import { createRemoteWebMCP } from 'webmcp-consumer/rpc';
+
+async function connect(tabId) {
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    files: ['webmcp-consumer.iife.js', 'content.js'],
+  });
+  const port = chrome.tabs.connect(tabId, { name: 'webmcp', frameId: 0 });
+  const remote = createRemoteWebMCP(portChannel(port));
+  await remote.ready;
+  return remote;
+}
+```
+
+- **Keep the guard.** Every injection runs `content.js` again. Without the guard, each run adds another `onConnect`
+  listener, all of them serve the same port, and one `execute()` runs the tool several times. Put `portChannel` inside
+  the guard too: a top-level `const` cannot be declared twice.
+- **Connect again after a reload or navigation.** The injected script is gone with the old page, so call
+  `connect(tabId)` again. With the guard, calling it on a page that already has the script is safe.
+- **Prefer a side panel for long calls.** Chrome stops a service worker after 30 seconds without events, even with an
+  open port. The port then closes and calls in flight are cancelled.
+- Before the first injection, `diagnoseTab()` reports `library-not-loaded`. That is expected here.
 
 ### Diagnostics (`/extension`)
 
