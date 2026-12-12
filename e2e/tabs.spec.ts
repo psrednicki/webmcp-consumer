@@ -2,8 +2,8 @@
 // run in one of its pages, as they would in a side panel.
 import type { Page } from '@playwright/test';
 import { expect, ORIGIN, test } from './fixtures.ts';
-import type { FILES, TabsApi } from './on-demand.ts';
-import { demoUrl, openDemo, openTabsApi, tabId, withDebugger, withHostAccess } from './on-demand.ts';
+import type { TabsApi } from './on-demand.ts';
+import { demoUrl, FILES, openDemo, openTabsApi, tabId, withDebugger, withHostAccess } from './on-demand.ts';
 
 /** Set by `openTabsApi()`. */
 declare const tabs: TabsApi;
@@ -600,6 +600,32 @@ test('watchTab: a tab reports to the service worker until it is unwatched', asyn
   await expect.poll(() => badge(replaced!)).toBe('3');
   await page.evaluate((id) => chrome.tabs.remove(id!), replaced);
   await expect.poll(() => page.evaluate(() => tabs.watchedTabs())).toEqual([]);
+});
+
+test('the entry of one approach loads only its own code', async ({ launchWithExtension }) => {
+  const { context, serviceWorker, extensionId } = await launchWithExtension({ path: await withHostAccess() });
+  await openDemo(context, 'Work');
+  const page = await context.newPage();
+  // A page of the extension without the library.
+  await page.goto(`chrome-extension://${extensionId}/manifest.json`);
+  const loaded: string[] = [];
+  page.on('request', (request) => loaded.push(request.url().replace(/^.*\/|(-\w{8})?\.js$/g, '')));
+  const out = await page.evaluate(
+    async ({ id, files }) => {
+      const { executeTabTool, listTabTools } = (await import(
+        '/vendor/webmcp-consumer/tabs/one-shot.js' as string
+      )) as TabsApi;
+      const { target, tools } = await listTabTools(id, files);
+      const { status } = await executeTabTool(target, 'list_todos', {}, files).result;
+      return { tools: tools.length, status };
+    },
+    { id: await tabId(serviceWorker, demoUrl('Work')), files: FILES },
+  );
+  expect(out).toEqual({ tools: 3, status: 'success' });
+  expect(loaded).toContain('one-shot');
+  for (const other of ['connect', 'watch', 'sites', 'background', 'debug', 'follow']) {
+    expect(loaded).not.toContain(other);
+  }
 });
 
 test('withBackgroundTab runs in an inactive tab and closes it, also when the work fails', async ({

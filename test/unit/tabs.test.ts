@@ -109,6 +109,26 @@ it('exports every approach, without side effects', async () => {
   ]);
 });
 
+it('each approach has an entry of its own', async () => {
+  const entries = {
+    background: await import('../../src/tabs/entries/background'),
+    connect: await import('../../src/tabs/entries/connect'),
+    debug: await import('../../src/tabs/entries/debug'),
+    'one-shot': await import('../../src/tabs/entries/one-shot'),
+    sites: await import('../../src/tabs/entries/sites'),
+    watch: await import('../../src/tabs/entries/watch'),
+  };
+  const names = Object.fromEntries(Object.entries(entries).map(([name, entry]) => [name, Object.keys(entry).sort()]));
+  expect(names).toEqual({
+    background: ['withBackgroundTab'],
+    connect: ['connectTab'],
+    debug: ['debugTab'],
+    'one-shot': ['executeTabTool', 'listTabTools'],
+    sites: ['disableSite', 'enableSite', 'enabledSites', 'onTabTools', 'sitePattern', 'syncSites'],
+    watch: ['keepWatching', 'onTabTools', 'unwatchTab', 'watchTab', 'watchedTabs'],
+  });
+});
+
 describe('one-shot', () => {
   it.each([
     ['tab-discarded', { discarded: true }, { load: false }],

@@ -11,28 +11,17 @@
  * | a page that is not open | {@link withBackgroundTab} |
  * | tools that run only in a visible page, or a frozen tab | {@link debugTab} |
  *
+ * Each approach also has an entry of its own with the same functions, e.g. `webmcp-consumer/tabs/one-shot`. With a bundler
+ * it makes no difference; without one, only the code of that approach is loaded.
+ *
  * Not sure? Start with {@link listTabTools} and `activeTab`. Trade-offs: `docs/09-injection-approaches.md`.
  *
  * @packageDocumentation
  */
-export { withBackgroundTab } from './background-tab';
-export { debugTab } from './debugger';
-export { executeTabTool, listTabTools } from './one-shot';
-export { onTabTools } from './report';
-export { connectTab } from './session';
-export { disableSite, enabledSites, enableSite, sitePattern, syncSites } from './sites';
-export type {
-  ConnectTabOptions,
-  DebugTabOptions,
-  ExecuteTabToolOptions,
-  InjectOptions,
-  ListTabToolsOptions,
-  PrepareTabOptions,
-  SiteOptions,
-  TabSession,
-  TabTarget,
-  TabTools,
-  TabToolsEvent,
-  WatchTabOptions,
-} from './types';
-export { keepWatching, unwatchTab, watchedTabs, watchTab } from './watch';
+
+export * from './entries/background';
+export * from './entries/connect';
+export * from './entries/debug';
+export * from './entries/one-shot';
+export * from './entries/sites';
+export * from './entries/watch';

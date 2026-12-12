@@ -12,6 +12,8 @@ const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
 
 for (const [subpath, target] of Object.entries<string | { types: string }>(pkg.exports)) {
   if (typeof target === 'string') continue;
+  // One approach of `/tabs` each. `tabs.api.md` covers them: that entry is made of these.
+  if (subpath.startsWith('./tabs/')) continue;
   const name = subpath === '.' ? 'core' : subpath.slice(2);
   const config = ExtractorConfig.prepare({
     configObject: {
