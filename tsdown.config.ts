@@ -6,6 +6,7 @@ export default defineConfig([
       index: 'src/index.ts',
       'rpc/index': 'src/rpc/index.ts',
       'utils/index': 'src/utils/index.ts',
+      'validate/index': 'src/validate/index.ts',
       'extension/index': 'src/extension/index.ts',
     },
     format: 'esm',

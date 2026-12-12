@@ -5,6 +5,7 @@ describe('package entries', () => {
     await expect(import('../../src/index')).resolves.toBeTypeOf('object');
     await expect(import('../../src/rpc/index')).resolves.toBeTypeOf('object');
     await expect(import('../../src/utils/index')).resolves.toBeTypeOf('object');
+    await expect(import('../../src/validate/index')).resolves.toBeTypeOf('object');
   });
 
   it('the IIFE holds the core and exposeWebMCP, not the remote side', async () => {
@@ -20,5 +21,9 @@ describe('package entries', () => {
   it('/utils exports its four functions', async () => {
     const utils = await import('../../src/utils/index');
     expect(Object.keys(utils).sort()).toEqual(['needsConfirmation', 'spotlight', 'toToolDefinitions', 'truncate']);
+  });
+
+  it('/validate exports validateInput', async () => {
+    expect(Object.keys(await import('../../src/validate/index'))).toEqual(['validateInput']);
   });
 });

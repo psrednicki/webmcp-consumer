@@ -58,6 +58,13 @@
 | P37 | `needsConfirmation` returns a boolean; its policy is **`{ allow?(tool) }`**, which never overrides `consequentialHint` |
 | P38 | `truncate` and `spotlight` take a **`ToolResult` or a string** and return text: `truncate` a string, `spotlight` **`{ text, instruction }`**, with the instruction meant for the system prompt |
 
+## Owner decisions — `/validate` (2026-12-12)
+
+| # | Decision |
+|---|---|
+| P40 | `validateInput(tool, input)` returns **one `invalid-input` issue or `null`**. Its message lists the problems with their paths; there is no separate type for them |
+| P41 | A **broken page schema lets the input through** (`null`), like a missing one. There is no issue code for it |
+
 ## Technical decisions (recommendations)
 
 | # | Decision | Rationale |
@@ -188,7 +195,7 @@ service-worker suspension) are **not our spikes** — they go into the integrati
 - **M1 — core:** `createWebMCP()` (support, list, changes, execute/cancel/timeout, compat) + `WebMCPIssue` and core codes + IIFE + unit and e2e tests.
 - **M2 — add-ons:** `/rpc` (with `no-receiver` / `channel-timeout` / `channel-closed`; `exposeWebMCP` joins the IIFE), `/extension` (`diagnoseTab`, `explainChromeError`); deferred repo tooling (P19).
 - **M3 — examples and 0.1.0:** minimal extension in `examples/` (vanilla, no UI framework), README with integration recipes, npm release.
-- **M4 — 0.2.0:** `/validate` (P18). `/utils` is done and ships in 0.1.0 (P35).
+- **M4 — 0.2.0:** `/validate` (P18, done). `/utils` is done and ships in 0.1.0 (P35).
 - **Later:** MCP-B polyfill (MAIN-world bridge), cross-origin `fromOrigins` in examples, a CJS build if users ask for it.
 
 ## Risks

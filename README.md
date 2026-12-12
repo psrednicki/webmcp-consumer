@@ -11,8 +11,9 @@ permissions, messaging, UI and the model loop stay yours.
 - No UI, no framework, no runtime dependencies in the core.
 - The core never touches `chrome.*`: it runs in a content script, the page itself, an iframe or Playwright.
 - Optional subpaths: `webmcp-consumer/rpc` (use the tools from a side panel or service worker over a channel you
-  provide), `webmcp-consumer/extension` (read-only diagnostics for your manifest and the tab) and
-  `webmcp-consumer/utils` (tool definitions for model APIs, confirmation rule, safe result text).
+  provide), `webmcp-consumer/extension` (read-only diagnostics for your manifest and the tab),
+  `webmcp-consumer/utils` (tool definitions for model APIs, confirmation rule, safe result text) and
+  `webmcp-consumer/validate` (input checks against `inputSchema`).
 
 > **Status:** 0.x. WebMCP is still experimental in Chrome, and the API of this library can change until WebMCP ships
 > without a flag or origin trial.
@@ -279,6 +280,31 @@ async function ask(question) {
   `spotlight` returns the marked `text` for the tool result and an `instruction` for the system prompt. It lowers the
   risk of prompt injection; it does not remove it.
 
+## Check input before a call (`/validate`)
+
+The browser does not check input against the tool's `inputSchema`. `validateInput()` does, and tells the model what to
+fix. It needs one more package, an optional peer dependency that works under the MV3 content security policy:
+
+```sh
+npm install @cfworker/json-schema
+```
+
+```js
+import { validateInput } from 'webmcp-consumer/validate';
+
+// in run() of the loop above, before execute()
+const issue = validateInput(tool, input);
+if (issue) return issue.message;
+// The input does not match the tool's `inputSchema`.
+// - /query: Instance type "number" is invalid. Expected "string".
+```
+
+- It returns an `invalid-input` issue, or `null` when the input matches.
+- It also returns `null` when there is nothing to check against: the tool has no `inputSchema`, or the page's schema is
+  broken. The page can still refuse the input.
+- The message can quote the page's schema, so treat it as untrusted text.
+- The page's schema can contain slow regular expressions. They run where you call `validateInput()`.
+
 ## Example
 
 [`examples/minimal-extension`](examples/minimal-extension/README.md): a content script with `createWebMCP()` and
@@ -304,7 +330,7 @@ Every issue is `{ code, severity, message, hint, docs?, cause? }`. The full cata
 | `multiple-instances` | core | `createWebMCP()` ran twice in one frame; the first instance is reused. |
 | `not-found` | execute | The tool is gone or its definition changed. Refresh the list. |
 | `ambiguous-name` | execute | Several frames have a tool with this name. Run it by `id`. |
-| `invalid-input` | execute | The input is not a plain JSON object or array, or a form tool refused a value. The tool did not run. |
+| `invalid-input` | execute, `/validate` | The input is not a plain JSON object or array, a form tool refused a value, or `validateInput()` found a mismatch. The tool did not run. |
 | `tool-failed` | execute | The page's tool threw. Chrome logs its error in the page's console. |
 | `timeout` | execute | No answer within `timeoutMs`. The tool may still have run. |
 | `cancelled` | execute | `cancel()` or your `signal`. |
@@ -333,8 +359,7 @@ Every issue is `{ code, severity, message, hint, docs?, cause? }`. The full cata
 **Does it work under the MV3 content security policy?** Yes. The library uses no `eval` or `new Function`.
 
 **Can I validate input with Ajv?** Not in an MV3 extension: Ajv compiles schemas with `new Function`, which the CSP
-blocks. The browser does not validate input against `inputSchema` either. Input validation with a CSP-safe validator
-is planned for 0.2.0 (`webmcp-consumer/validate`).
+blocks. Use [`webmcp-consumer/validate`](#check-input-before-a-call-validate), which has a CSP-safe validator.
 
 **Why does a tool name appear twice?** Names are unique only within one document. With `scope: 'all'` you also see
 the tools of same-origin frames; run such tools by `id`, or use `scope: 'local'`. For a model, `toToolDefinitions()`
