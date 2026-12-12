@@ -58,6 +58,12 @@
 | P37 | `needsConfirmation` returns a boolean; its policy is **`{ allow?(tool) }`**, which never overrides `consequentialHint` |
 | P38 | `truncate` and `spotlight` take a **`ToolResult` or a string** and return text: `truncate` a string, `spotlight` **`{ text, instruction }`**, with the instruction meant for the system prompt |
 
+## Owner decisions — `/tabs` (2026-12-12)
+
+| # | Decision |
+|---|---|
+| P39 | **Every way to reach a tab is in the library**, as the optional subpath `/tabs` for Chrome extensions: injection, messaging and inactive tabs (amends P5). The core stays free of `chrome.*`, and `/extension` stays read-only. UI, confirmations and the choice of tabs stay with the client |
+
 ## Technical decisions (recommendations)
 
 | # | Decision | Rationale |
@@ -73,6 +79,8 @@
 | D9 | Official `webmcp-types` (~0.2.1) as a **dependency**; the public API exposes our own serializable types, `WebMCP.Tool` only via `getNativeTool()` | Official, current types; upstream changes rarely break our API. Details: [07-types.md](07-types.md) |
 | D10 | Integration diagnostics in a separate `/extension` with **read-only** `chrome.*`; core stays `chrome`-free | Core stays agnostic, integrators still get clear manifest/permission messages |
 | D11 | One `WebMCPIssue` type (`code`, `severity`, `message`, `hint`, `docs`, `cause`) for all layers | One error-handling path for the client |
+| D12 | `/tabs` has **one function per need** instead of one function with a mode; `connectTab()` and `debugTab()` return the same `TabSession`. Recommended start: one-shot with `activeTab` ([docs/09](09-injection-approaches.md)) | The approaches differ in permissions, lifetime and what the user sees, so the choice should be visible in the code. Unused ones are tree-shaken |
+| D13 | `debugTab()` runs **our library over the stable `Runtime` and `Page` domains**, not the protocol's `WebMCP` domain | Same ids, results and issues as everywhere else; the `WebMCP` domain is experimental and loses data (S21) |
 
 ## Open questions
 
@@ -178,6 +186,24 @@ for **`http://localhost:4317`** (the e2e server, `E2E_PORT`). Then run
 `WEBMCP_OT_TOKEN=<token> pnpm test:e2e e2e/spikes/s01` (PowerShell: `$env:WEBMCP_OT_TOKEN='<token>'`); `ot.html` puts
 the token in a `<meta http-equiv="origin-trial">`. If the console refuses `localhost`, fall back to the GitHub Pages
 origin (P24). Until then S1c is skipped as pending.
+
+### Spikes for programmatic injection (2026-12-12)
+
+Run for [docs/09](09-injection-approaches.md) on Chrome for Testing 157, 159 and 160: `e2e/spikes/s14-inactive-tabs.spec.ts`,
+and by hand where the table says so. S16, S19 and the "hidden" half of S14 were measured on 159 only, in a Chrome without
+Playwright: Playwright keeps every page visible, and an attached debugger keeps a service worker alive.
+
+| # | Question | Result |
+|---|---|---|
+| S14 | Does `executeScript` run in an inactive tab? | ✅ Yes, and nothing gets activated. In a really hidden page (by hand): `ready` took 0.5–1 s instead of 0.1 s because timers are throttled, tools ran, and `requestAnimationFrame` did not fire. |
+| S15 | A discarded tab? | ⚠️ The tab gets a new id (`onReplaced`). `executeScript` rejects with "Cannot access contents of the page. Extension manifest must request permission to access the respective host." although the permission is there. `tabs.reload` loads it in the background. |
+| S16 | A frozen tab? (by hand, frozen over CDP) | ⚠️ `tab.frozen` is `true` and `executeScript` stays pending. Activating the tab unfreezes it, **and the queued script runs then**. `tabs.reload` also unfreezes it, without activating it. |
+| S17 | A navigation during `executeScript`? | ⚠️ It resolves with `result: null`, the same as a `func` that throws. A stale `documentIds` target rejects with "No document with id … in tab with id …". |
+| S18 | What does `activeTab` cover? | ✅ After `action.onClicked`: that tab, also in the background and after a reload; not after a navigation to another origin, nor after a discard. ⚠️ With `openPanelOnActionClick` the panel opens, but nothing is granted. |
+| S19 | Does a pending `executeScript` keep the service worker alive? (by hand) | ✅ Calls of 45, 100 and 330 s all came back to the same worker. |
+| S20 | The extension reloads while a page is open? | ✅ The next injection gets a new isolated world without the old globals: inject the library again. |
+| S21 | What can `chrome.debugger` do? (by hand, 157 / 159 / 160) | ✅ Works with only the `debugger` permission. `Emulation.setFocusEmulationEnabled` unfreezes a frozen tab without activating it and gives hidden pages full-speed timers (a 300 ms tool took 310 ms instead of 700–1000 ms). ⚠️ The `WebMCP` domain is not enough: `invokeTool` loses `null` properties of the input (so do `sendCommand` and the `args` of `executeScript`), tools of iframes that registered before `WebMCP.enable` are missing, there is no `title`, and 157 has no `outputSchema`. Nothing the page sends in `pagehide` arrives. |
+| S22 | What survives an extension update? (by hand, 159) | ⚠️ Optional host permissions stay, **scripts registered with `registerContentScripts` are gone**. Also: `registerContentScripts` reports a missing file in the browser's language, `executeScript` in English. |
 
 Purely extension-side questions (activeTab with the side panel, `registerContentScripts` with optional permissions,
 service-worker suspension) are **not our spikes** — they go into the integration guide (docs/02).

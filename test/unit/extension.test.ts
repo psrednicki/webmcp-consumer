@@ -34,6 +34,12 @@ describe('explainChromeError', () => {
     ['Extension context invalidated.', 'extension-reloaded'],
     ['No tab with id: 999999.', 'tab-closed'],
     ['No tab with id: 999999', 'tab-closed'],
+    ['No document with id 6A8A878776E48258960A964330527CDA in tab with id 1284079874', 'page-changed'],
+    // Recorded by spike S21.
+    ['Frame with ID 0 is showing error page', 'restricted-url'],
+    ['No tab with given id 999999.', 'tab-closed'],
+    ["Could not load file: 'missing.js'.", 'library-file-missing'],
+    ['Another debugger is already attached to the tab with id: 1284079874.', 'debugger-busy'],
     ['Something else entirely', 'unknown-error'],
   ])('%s → %s', (message, code) => {
     const issue = explainChromeError(new Error(message));
@@ -56,6 +62,18 @@ describe('explainChromeError', () => {
       ),
     );
     expect(issue.hint).toContain('"host_permissions": ["https://shop.example/*"]');
+  });
+});
+
+describe('explainChromeError on an unloaded tab', () => {
+  it('a permission error without a URL also points at tab.discarded (S15)', () => {
+    const issue = explainChromeError(
+      new Error(
+        'Cannot access contents of the page. Extension manifest must request permission to access the respective host.',
+      ),
+    );
+    expect(issue.code).toBe('missing-host-permission');
+    expect(issue.hint).toContain('`tab.discarded`');
   });
 });
 
@@ -144,6 +162,19 @@ describe('diagnoseTab', () => {
   it('uses pendingUrl while the tab loads', async () => {
     installFakeChrome({ tab: { pendingUrl: 'http://localhost:4317/next.html' } });
     expect((await diagnoseTab(1)).url).toBe('http://localhost:4317/next.html');
+  });
+
+  it.each([
+    ['discarded', 'tab-discarded'],
+    ['frozen', 'tab-frozen'],
+  ])('a %s tab → %s, probe skipped', async (state, code) => {
+    const url = 'http://localhost:4317/page.html';
+    const chrome = installFakeChrome({ tab: { url, [state]: true } });
+    const report = await diagnoseTab(1);
+    expect(report.ok).toBe(false);
+    expect(codes(report)).toEqual([code]);
+    // In a frozen tab the probe would stay pending until the tab wakes up.
+    expect(chrome.scripting?.executeScript).not.toHaveBeenCalled();
   });
 
   it('chrome:// → restricted-url, probe skipped', async () => {

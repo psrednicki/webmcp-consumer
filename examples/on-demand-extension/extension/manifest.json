@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "WebMCP consumer: on-demand example",
+  "version": "0.0.0",
+  "description": "Injects webmcp-consumer only when needed and runs WebMCP tools in any tab, also inactive ones.",
+  "minimum_chrome_version": "157",
+  "action": { "default_title": "Use the WebMCP tools of this tab" },
+  "side_panel": { "default_path": "sidepanel.html" },
+  "background": { "service_worker": "sw.js", "type": "module" },
+  "permissions": ["activeTab", "scripting", "sidePanel", "storage"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*"]
+}

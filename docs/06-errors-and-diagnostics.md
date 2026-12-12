@@ -85,6 +85,8 @@ call was in flight (spike S12). The tool may have run; the client should refresh
 `extension.isAllowedFileSchemeAccess`, `permissions.contains`, and a probe with `scripting.executeScript({ func })`
 that reads the library's global marker and whether the page has WebMCP). It never injects the library, requests permissions or sends messages.
 
+`/tabs` reports the same codes for what goes wrong in a tab, plus the last two of this table.
+
 | Code | Severity | When | Hint |
 |---|---|---|---|
 | `missing-host-permission` | error (warning when only a content script covers the page) | the tab's URL cannot be read, no `host_permissions` / `optional_host_permissions` / `activeTab` covers it, or Chrome says so | "Add a matching `host_permissions` entry to the manifest or use `activeTab`." plus the entry for the tab's origin, e.g. `"host_permissions": ["https://shop.example/*"]` |
@@ -98,6 +100,11 @@ that reads the library's global marker and whether the page has WebMCP). It neve
 | `content-script-too-early` | error | the library found no WebMCP in the tab (`api-disabled`, `browser-unsupported`), but the page itself has the native API | "A content script of this extension ran before Chrome read the page's origin-trial token. If any of them touches `document` that early, WebMCP stays hidden from the whole extension until the page reloads. Use `"run_at": "document_idle"` (or `document_end`) for every content script on this page, then reload the tab." |
 | `extension-reloaded` | error | Chrome: *"Extension context invalidated"* | "The extension was reloaded. Refresh the tab." |
 | `tab-closed` | error | Chrome: *"No tab with id"* | "The tab was closed (or the id is wrong). Stop using this tab id." |
+| `tab-discarded` | error | `tab.discarded`: Chrome unloaded the tab (Memory Saver, or a restored session) | "There is no page to run in. Load it with `chrome.tabs.reload(tabId)`, which keeps the tab in the background, and wait for `status: "complete"`. Discarding gives the tab a new id: follow `chrome.tabs.onReplaced`." |
+| `tab-frozen` | error | `tab.frozen`: Chrome suspended the background tab (Energy Saver) | "Nothing runs in a frozen tab: `executeScript` stays pending and runs later, when the tab wakes up. Check `tab.frozen` before you inject, and activate the tab with `chrome.tabs.update(tabId, { active: true })`, or reload it if you can lose its state." |
+| `page-changed` | error | Chrome: *"No document with id"*: the `documentId` you target was replaced by a navigation | "The page navigated or reloaded, so this `documentId` is gone and nothing ran. Inject the library again and refresh the list." |
+| `library-file-missing` | error | `/tabs`: the file to inject is not in the extension (Chrome: *"Could not load file"*) | "Copy the library build into your extension (`webmcp-consumer.iife.js` or `webmcp-consumer.content.js` from `node_modules/webmcp-consumer/dist/`), and give its path from the root of the extension if it is elsewhere." |
+| `debugger-busy` | error | `debugTab()`: the tab already has a debugger (Chrome: *"Another debugger is already attached"*) | "A tab takes one `chrome.debugger` session. If it is yours, reuse it or `destroy()` it first. If it belongs to another extension, use an approach without the debugger." |
 
 ### `diagnoseTab(tabId)`
 
@@ -107,10 +114,13 @@ Checks run cheapest first. Each adds a `WebMCPIssue`:
    for the tab, or `activeTab`. No URL → `missing-host-permission` ("Cannot read this tab's URL: the extension has no
    host permission for it."); the URL-based checks below and the probe are skipped. A closed tab → `tab-closed`.
 2. **Restricted URL** → `restricted-url`; the remaining URL checks and the probe are skipped.
-3. **`file://`**: `chrome.extension.isAllowedFileSchemeAccess()` is false → `file-access-disabled`.
-4. **Manifest** (`chrome.runtime.getManifest()`):
+3. **No running page**: `tab.discarded` → `tab-discarded`, `tab.frozen` → `tab-frozen`. There is no probe: in a
+   discarded tab `executeScript` fails with a misleading permission error, and in a frozen one it never settles while the
+   tab sleeps (S15, S16).
+4. **`file://`**: `chrome.extension.isAllowedFileSchemeAccess()` is false → `file-access-disabled`.
+5. **Manifest** (`chrome.runtime.getManifest()`):
    - no `scripting` in `permissions` → warning `missing-permission` (needed for programmatic injection and for the
-     probe in step 6);
+     probe in step 7);
    - no `host_permissions` / `optional_host_permissions` / `activeTab` matching the URL → `missing-host-permission`
      with the manifest entry for the tab's origin, and no probe. When a content script covers the URL it is a
      **warning**: the content script runs, but `scripting.executeScript` does not (content script hosts make
@@ -119,10 +129,10 @@ Checks run cheapest first. Each adds a `WebMCPIssue`:
    - the manifest declares `content_scripts` and none matches the URL → warning `content-script-not-matching`
      (no `content_scripts` at all means the client injects programmatically: no issue);
    - `minimum_chrome_version` missing or < 157 → warning `min-chrome-version`.
-5. **Granted permissions**: the host is declared and `chrome.permissions.contains({ origins: ['<origin>/*'] })` is
+6. **Granted permissions**: the host is declared and `chrome.permissions.contains({ origins: ['<origin>/*'] })` is
    false → `host-permission-not-granted`. The origin keeps its port: a granted `http://localhost:4317/*` does not
    contain `http://localhost/*`; paths are ignored. With `activeTab` only, the grant is not visible here; the probe tells.
-6. **Probe in the tab** (only when the extension has `scripting`, a host permission or `activeTab`, and nothing
+7. **Probe in the tab** (only when the extension has `scripting`, a host permission or `activeTab`, and nothing
    above is an error):
    `scripting.executeScript({ target: { tabId, frameIds: [0] }, func })` in the ISOLATED world, where content
    scripts run (spike S9). It reads the global marker of the shared instance:
@@ -132,7 +142,7 @@ Checks run cheapest first. Each adds a `WebMCPIssue`:
      `browser-unsupported`, a second read-only probe in the MAIN world checks whether the page has the native
      `document.modelContext`; if so → `content-script-too-early` instead (S1);
    - `executeScript` rejects → `explainChromeError(err)`.
-7. Result: `{ ok, issues, url?, chromeVersion }`. `ok` is `false` when any issue has severity `error`;
+8. Result: `{ ok, issues, url?, chromeVersion }`. `ok` is `false` when any issue has severity `error`;
    `chromeVersion` is the browser's major version (`0` when unknown).
 
 ### `explainChromeError(err)`
@@ -146,8 +156,13 @@ Message fragments as recorded by spike S8 on Chrome 157, 159 and 160:
 | `Cannot access a chrome:// URL` / `The extensions gallery cannot be scripted` / `Cannot access contents of url "chrome://…"` | `restricted-url` |
 | `Cannot access contents of url "<url>". Extension manifest must request permission to access this host.` | `missing-host-permission` (the hint names the entry for `<url>`) |
 | `Missing host permission for the tab` | `missing-host-permission` |
+| `Frame with ID 0 is showing error page` | `restricted-url` (the hint says that the site did not load) |
+| `Cannot access contents of the page` (no URL in the message; also what Chrome says for a discarded tab, S15) | `missing-host-permission` (the hint also points at `tab.discarded`) |
 | `Extension context invalidated` | `extension-reloaded` |
 | `No tab with id` | `tab-closed` |
+| `No document with id` | `page-changed` |
+| `Could not load file` | `library-file-missing` |
+| `Another debugger is already attached` | `debugger-busy` |
 | anything else | `unknown-error` (hint from the core table) |
 
 ## Debug mode

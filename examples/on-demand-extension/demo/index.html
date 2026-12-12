@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>To-do list</title>
+<link rel="icon" href="data:,">
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+</style>
+<h1>To-do list</h1>
+<p id="status">Registering WebMCP tools…</p>
+<ul id="todos"></ul>
+<p>Open more lists, each in its own tab:
+  <a href="?list=Home" target="_blank">Home</a>,
+  <a href="?list=Work" target="_blank">Work</a>,
+  <a href="?list=Trip" target="_blank">Trip</a>.</p>
+<!-- The page registers its tools. The webmcp-consumer library never does: it only reads and runs them. -->
+<script type="module" src="tools.js"></script>
+</html>

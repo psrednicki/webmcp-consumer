@@ -1,18 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import docs06 from '../../docs/06-errors-and-diagnostics.md?raw';
 import {
-  CORE_ISSUES,
+  CALL_ISSUES,
   type CoreIssueCode,
   createIssue,
   errorResult,
   ISSUES_DOCS,
   mapExecuteError,
   mapGetToolsError,
+  PAGE_ISSUES,
   toCause,
 } from '../../src/core/issues';
 import type { IssueCode } from '../../src/core/types';
-import { createExtensionIssue, EXTENSION_ISSUES, type ExtensionIssueCode } from '../../src/extension/issues';
+import {
+  ACCESS_ISSUES,
+  createExtensionIssue,
+  DIAGNOSIS_ISSUES,
+  type ExtensionIssueCode,
+} from '../../src/extension/issues';
 import { createRpcIssue, RPC_ISSUES, type RpcIssueCode, resultOf } from '../../src/rpc/issues';
+
+const CORE_ISSUES = { ...CALL_ISSUES, ...PAGE_ISSUES };
+const EXTENSION_ISSUES = { ...ACCESS_ISSUES, ...DIAGNOSIS_ISSUES };
 
 /** Every IssueCode with the layer whose hint table owns it. The Record type makes the list exhaustive. */
 const ALL_CODES: Record<IssueCode, 'core' | 'rpc' | 'extension'> = {
@@ -51,6 +60,11 @@ const ALL_CODES: Record<IssueCode, 'core' | 'rpc' | 'extension'> = {
   'result-not-sent': 'rpc',
   'extension-reloaded': 'extension',
   'tab-closed': 'extension',
+  'tab-discarded': 'extension',
+  'tab-frozen': 'extension',
+  'page-changed': 'extension',
+  'library-file-missing': 'extension',
+  'debugger-busy': 'extension',
 };
 
 /** The exact hint of every core code (docs/06 core and execution catalogs). */
@@ -114,6 +128,16 @@ const EXPECTED_EXTENSION_HINTS: Record<ExtensionIssueCode, string> = {
     'A content script of this extension ran before Chrome read the page\'s origin-trial token. If any of them touches `document` that early, WebMCP stays hidden from the whole extension until the page reloads. Use `"run_at": "document_idle"` (or `document_end`) for every content script on this page, then reload the tab.',
   'extension-reloaded': 'The extension was reloaded. Refresh the tab.',
   'tab-closed': 'The tab was closed (or the id is wrong). Stop using this tab id.',
+  'tab-discarded':
+    'There is no page to run in. Load it with `chrome.tabs.reload(tabId)`, which keeps the tab in the background, and wait for `status: "complete"`. Discarding gives the tab a new id: follow `chrome.tabs.onReplaced`.',
+  'tab-frozen':
+    'Nothing runs in a frozen tab: `executeScript` stays pending and runs later, when the tab wakes up. Check `tab.frozen` before you inject, and activate the tab with `chrome.tabs.update(tabId, { active: true })`, or reload it if you can lose its state.',
+  'page-changed':
+    'The page navigated or reloaded, so this `documentId` is gone and nothing ran. Inject the library again and refresh the list.',
+  'library-file-missing':
+    'Copy the library build into your extension (`webmcp-consumer.iife.js` or `webmcp-consumer.content.js` from `node_modules/webmcp-consumer/dist/`), and give its path from the root of the extension if it is elsewhere.',
+  'debugger-busy':
+    'A tab takes one `chrome.debugger` session. If it is yours, reuse it or `destroy()` it first. If it belongs to another extension, use an approach without the debugger.',
 };
 
 /** The hint table of every layer. */

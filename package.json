@@ -37,7 +37,36 @@
       "types": "./dist/extension/index.d.ts",
       "import": "./dist/extension/index.js"
     },
+    "./tabs": {
+      "types": "./dist/tabs/index.d.ts",
+      "import": "./dist/tabs/index.js"
+    },
+    "./tabs/one-shot": {
+      "types": "./dist/tabs/one-shot.d.ts",
+      "import": "./dist/tabs/one-shot.js"
+    },
+    "./tabs/connect": {
+      "types": "./dist/tabs/connect.d.ts",
+      "import": "./dist/tabs/connect.js"
+    },
+    "./tabs/watch": {
+      "types": "./dist/tabs/watch.d.ts",
+      "import": "./dist/tabs/watch.js"
+    },
+    "./tabs/sites": {
+      "types": "./dist/tabs/sites.d.ts",
+      "import": "./dist/tabs/sites.js"
+    },
+    "./tabs/background": {
+      "types": "./dist/tabs/background.d.ts",
+      "import": "./dist/tabs/background.js"
+    },
+    "./tabs/debug": {
+      "types": "./dist/tabs/debug.d.ts",
+      "import": "./dist/tabs/debug.js"
+    },
     "./iife": "./dist/webmcp-consumer.iife.js",
+    "./content": "./dist/webmcp-consumer.content.js",
     "./package.json": "./package.json"
   },
   "files": [
@@ -55,7 +84,7 @@
     "format": "biome check --write .",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.extension.json --noEmit && tsc -p e2e/tsconfig.json --noEmit",
     "check:unused": "knip",
-    "check:pkg": "attw --pack . --profile esm-only --exclude-entrypoints ./iife && publint",
+    "check:pkg": "attw --pack . --profile esm-only --exclude-entrypoints ./iife ./content && publint",
     "size": "size-limit",
     "api:check": "node scripts/api-report.ts",
     "api:update": "node scripts/api-report.ts --local",

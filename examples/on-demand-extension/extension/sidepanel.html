@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>WebMCP on demand</title>
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 0; padding: 12px; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  h2 { font-size: 14px; margin: 16px 0 6px; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { border: 1px solid #8884; border-radius: 6px; padding: 8px; margin-bottom: 8px; }
+  li[aria-current="true"] { border-color: #47f; }
+  .issue { border-color: #d33; }
+  .issue.info { border-color: #8884; }
+  .issue.warning { border-color: #c90; }
+  .muted { color: GrayText; word-break: break-all; }
+  .badge { font-size: 11px; border: 1px solid #8886; border-radius: 4px; padding: 0 4px; margin-left: 4px; }
+  fieldset { border: 1px solid #8884; border-radius: 6px; margin: 8px 0; }
+  label { display: block; }
+  input:not([type="radio"]), textarea { box-sizing: border-box; width: 100%; font: 12px ui-monospace, monospace; margin: 4px 0; }
+  pre { white-space: pre-wrap; word-break: break-word; font: 12px ui-monospace, monospace; margin: 6px 0 0; }
+</style>
+<h1>WebMCP on demand</h1>
+<p class="muted">Nothing runs in a page until you pick its tab here, or enable its site.</p>
+
+<h2>Tabs this extension may use</h2>
+<ul id="tabs" aria-label="Tabs"></ul>
+<p id="problem" role="alert"></p>
+<p id="no-tabs" class="muted" hidden>None. Click the toolbar icon on a page, or enable a site.</p>
+
+<fieldset id="approach">
+  <legend>How to reach the tab</legend>
+  <label><input type="radio" name="approach" value="one-shot" checked> One-shot: inject, list, done</label>
+  <label><input type="radio" name="approach" value="session"> Live session: stay connected, follow the page</label>
+  <label><input type="radio" name="approach" value="debugger" id="debugger" disabled> Debugger: also wakes frozen tabs</label>
+  <p id="no-debugger" class="muted">Add "debugger" to the permissions in manifest.json to try the debugger.</p>
+</fieldset>
+
+<h2>Tools</h2>
+<p id="status" role="status">Pick a tab.</p>
+<button id="refresh" type="button" hidden>List again</button>
+<button id="wake" type="button" hidden>Wake the tab and list</button>
+<ul id="issues" aria-label="Issues"></ul>
+<ul id="tools" aria-label="Tools"></ul>
+
+<h2>Run in every tab</h2>
+<form id="every">
+  <label>Read-only tool <input name="name" value="list_todos" required></label>
+  <button type="submit">Run in every tab</button>
+  <pre id="every-output" aria-live="polite"></pre>
+</form>
+
+<h2>Run without an open tab</h2>
+<form id="background">
+  <label>URL <input name="url" type="url" value="http://localhost:8081/?list=Background" required></label>
+  <label>Tool <input name="name" value="list_todos" required></label>
+  <label>Input <textarea name="input" rows="2">{}</textarea></label>
+  <button type="submit">Open, run and close</button>
+  <pre id="background-output" aria-live="polite"></pre>
+</form>
+
+<h2>Enabled sites</h2>
+<ul id="sites" aria-label="Enabled sites"></ul>
+<p id="no-sites" class="muted" hidden>None.</p>
+
+<script type="module" src="sidepanel.js"></script>
+</html>

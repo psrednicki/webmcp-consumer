@@ -1,0 +1,15 @@
+{
+  "name": "webmcp-consumer-on-demand-extension",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Chrome extension that injects webmcp-consumer on demand and runs WebMCP tools in any tab, also inactive ones.",
+  "type": "module",
+  "scripts": {
+    "vendor": "node scripts/vendor.js",
+    "demo": "node scripts/demo-server.js",
+    "start": "node scripts/vendor.js && node scripts/demo-server.js"
+  },
+  "dependencies": {
+    "webmcp-consumer": "file:../.."
+  }
+}

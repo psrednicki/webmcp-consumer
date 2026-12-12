@@ -18,7 +18,7 @@ Confirmed in the plan review on 2026-12-11 (P17–P29 in docs/05):
 
 | Question | Decision |
 |---|---|
-| 0.1.0 scope | core + `/rpc` + `/extension` + `/utils`; `/validate` in 0.2.0 (P18, P35) |
+| 0.1.0 scope | core + `/rpc` + `/extension` + `/utils` + `/tabs`; `/validate` in 0.2.0 (P18, P35, P39) |
 | Repo | single package + `examples/` + `e2e/` (no monorepo workspaces at first) |
 | Git | `git init`, default branch `master` (P30); skeleton committed to local `master`, branches + PRs from step 2 (P29) |
 | GitHub repository | `psrednicki/webmcp-consumer`, public from the first push (P17) |

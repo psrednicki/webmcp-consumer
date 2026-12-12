@@ -15,6 +15,17 @@ import {
 import { type DiagnoseReport, diagnoseTab, explainChromeError } from 'webmcp-consumer/extension';
 import { type Channel, createRemoteWebMCP, exposeWebMCP, type RemoteWebMCPConsumer } from 'webmcp-consumer/rpc';
 import {
+  connectTab,
+  debugTab,
+  enableSite,
+  executeTabTool,
+  listTabTools,
+  type TabSession,
+  type TabTarget,
+  watchTab,
+  withBackgroundTab,
+} from 'webmcp-consumer/tabs';
+import {
   needsConfirmation,
   type OpenAIToolDefinition,
   spotlight,
@@ -76,6 +87,24 @@ export function rpc(webmcp: WebMCPConsumer, port: MessagePort): RemoteWebMCPCons
 export async function extension(tabId: number): Promise<string[]> {
   const report: DiagnoseReport = await diagnoseTab(tabId);
   return [...report.issues, explainChromeError(new Error('x'))].map((issue) => issue.hint);
+}
+
+export async function tabs(tabId: number, live: boolean): Promise<string[]> {
+  const { target, tools } = await listTabTools(tabId, { waitForTool: 'add', libraryFile: 'vendor/lib.js' });
+  const stored: TabTarget = JSON.parse(JSON.stringify(target));
+  const sum: ToolResult<{ sum: number }> = await executeTabTool<{ sum: number }>(stored, 'add', { a: 1 }).result;
+  const session: TabSession = live ? connectTab(tabId, { inject: false }) : debugTab(tabId, { keepAwake: undefined });
+  const same: RemoteWebMCPConsumer = session;
+  const issue: WebMCPIssue | undefined = await enableSite('https://shop.example/*');
+  const watching: WebMCPIssue | undefined = await watchTab(tabId, { contentFile: 'vendor/content.js' });
+  const url: string = await withBackgroundTab('https://shop.example/', (id) => String(id));
+  return [
+    sum.status,
+    url,
+    issue?.code ?? '',
+    watching?.code ?? '',
+    ...[...tools, ...same.tools].map((tool) => tool.name),
+  ];
 }
 
 export async function utils(webmcp: WebMCPConsumer, name: string): Promise<string[]> {

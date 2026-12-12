@@ -2,7 +2,13 @@
   "extends": "./tsconfig.extension.json",
   "include": ["src"],
   "typedocOptions": {
-    "entryPoints": ["src/index.ts", "src/rpc/index.ts", "src/utils/index.ts", "src/extension/index.ts"],
+    "entryPoints": [
+      "src/index.ts",
+      "src/rpc/index.ts",
+      "src/utils/index.ts",
+      "src/extension/index.ts",
+      "src/tabs/index.ts"
+    ],
     "out": "site",
     "intentionallyNotExported": ["Envelope"],
     "treatWarningsAsErrors": true

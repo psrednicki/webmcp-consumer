@@ -44,8 +44,55 @@ export type CoreIssueCode = Extract<
   | 'unknown-error'
 >;
 
-/** Hints for every code the core raises. */
-export const CORE_ISSUES: Readonly<Record<CoreIssueCode, IssueSpec>> = {
+/** A code that the caller's side of a channel or a tab raises too, without the page. */
+export type CallIssueCode = Extract<
+  CoreIssueCode,
+  'not-found' | 'invalid-input' | 'timeout' | 'cancelled' | 'unknown-error'
+>;
+
+/**
+ * Hints for {@link CallIssueCode}. A table of its own, because a bundler keeps or drops a table as a whole: `/rpc` and
+ * `/tabs` use only this one, through `createCallIssue()` and `callError()`.
+ */
+export const CALL_ISSUES: Readonly<Record<CallIssueCode, IssueSpec>> = {
+  'not-found': {
+    severity: 'error',
+    message: 'The tool was not found.',
+    hint:
+      'The tool is gone or its definition changed (unregistered, re-registered or the page reloaded). ' +
+      'Refresh the list.',
+    retriable: false,
+  },
+  'invalid-input': {
+    severity: 'error',
+    message: 'The input was rejected.',
+    hint:
+      "Pass a plain JSON object or array that matches the tool's `inputSchema`. For a form tool, `format` can be a " +
+      'regular expression the value must match (e.g. `14:30` for a time field).',
+    retriable: false,
+  },
+  timeout: {
+    severity: 'error',
+    message: 'The tool did not respond in time.',
+    hint: 'The tool did not respond within `timeoutMs`. It may still have run; check before retrying.',
+    retriable: false,
+  },
+  cancelled: {
+    severity: 'error',
+    message: 'The call was cancelled.',
+    hint: 'The call was cancelled by the caller.',
+    retriable: false,
+  },
+  'unknown-error': {
+    severity: 'error',
+    message: 'Unexpected error from WebMCP.',
+    hint: 'Unexpected error from WebMCP. See `cause` and report it with your Chrome version.',
+    retriable: false,
+  },
+};
+
+/** Hints for the codes that only the page raises. The caller's side gets these issues ready-made, as data. */
+export const PAGE_ISSUES: Readonly<Record<Exclude<CoreIssueCode, CallIssueCode>, IssueSpec>> = {
   'wrong-context': {
     severity: 'error',
     message: 'WebMCP is not available in this context.',
@@ -101,26 +148,10 @@ export const CORE_ISSUES: Readonly<Record<CoreIssueCode, IssueSpec>> = {
     message: '`createWebMCP()` was called more than once in this frame.',
     hint: 'The library was injected more than once. Reusing the existing instance; options of the second call were ignored:',
   },
-  'not-found': {
-    severity: 'error',
-    message: 'The tool was not found.',
-    hint:
-      'The tool is gone or its definition changed (unregistered, re-registered or the page reloaded). ' +
-      'Refresh the list.',
-    retriable: false,
-  },
   'ambiguous-name': {
     severity: 'error',
     message: 'Several tools share this name.',
     hint: 'Several frames expose a tool with this name. Call it by id:',
-    retriable: false,
-  },
-  'invalid-input': {
-    severity: 'error',
-    message: 'The input was rejected.',
-    hint:
-      "Pass a plain JSON object or array that matches the tool's `inputSchema`. For a form tool, `format` can be a " +
-      'regular expression the value must match (e.g. `14:30` for a time field).',
     retriable: false,
   },
   'tool-failed': {
@@ -129,18 +160,6 @@ export const CORE_ISSUES: Readonly<Record<CoreIssueCode, IssueSpec>> = {
     hint:
       "The page's tool threw or returned a non-serializable result. Check the input against the tool's " +
       "`inputSchema`. Chrome logs the tool's own error in the page's console.",
-    retriable: false,
-  },
-  timeout: {
-    severity: 'error',
-    message: 'The tool did not respond in time.',
-    hint: 'The tool did not respond within `timeoutMs`. It may still have run; check before retrying.',
-    retriable: false,
-  },
-  cancelled: {
-    severity: 'error',
-    message: 'The call was cancelled.',
-    hint: 'The call was cancelled by the caller.',
     retriable: false,
   },
   'invalid-state': {
@@ -155,12 +174,6 @@ export const CORE_ISSUES: Readonly<Record<CoreIssueCode, IssueSpec>> = {
     hint: 'Tools from an opaque origin (sandboxed iframe) cannot be executed.',
     retriable: false,
   },
-  'unknown-error': {
-    severity: 'error',
-    message: 'Unexpected error from WebMCP.',
-    hint: 'Unexpected error from WebMCP. See `cause` and report it with your Chrome version.',
-    retriable: false,
-  },
 };
 
 /** The original error as plain JSON. */
@@ -172,15 +185,14 @@ export function toCause(error: unknown): { name: string; message: string } {
   return { name: typeof error, message: String(error) };
 }
 
-/** Builds an issue from the core table. `detail` is appended to the hint (e.g. candidate ids). */
-export function createIssue(
-  code: CoreIssueCode,
-  extra: { message?: string; detail?: string; cause?: unknown } = {},
-): WebMCPIssue {
-  const spec: IssueSpec = CORE_ISSUES[code];
+/** What an issue may change in its table entry. `detail` is appended to the hint (e.g. candidate ids). */
+export type IssueExtra = { message?: string; detail?: string; cause?: unknown; severity?: IssueSeverity };
+
+/** Builds an issue from its table entry. */
+export function buildIssue(code: IssueCode, spec: IssueSpec, extra: IssueExtra = {}): WebMCPIssue {
   const issue: WebMCPIssue = {
     code,
-    severity: spec.severity,
+    severity: extra.severity ?? spec.severity,
     message: extra.message ?? spec.message,
     hint: extra.detail === undefined ? spec.hint : `${spec.hint} ${extra.detail}`,
     docs: ISSUES_DOCS,
@@ -189,17 +201,35 @@ export function createIssue(
   return issue;
 }
 
-/** An error result for `execute`. */
-export function errorResult(
-  code: CoreIssueCode,
-  extra: { message?: string; detail?: string; cause?: unknown } = {},
-): { status: 'error'; error: WebMCPIssue & { retriable: boolean } } {
-  const spec: IssueSpec = CORE_ISSUES[code];
-  return { status: 'error', error: { ...createIssue(code, extra), retriable: spec.retriable ?? false } };
-}
+type ErrorResult = { status: 'error'; error: WebMCPIssue & { retriable: boolean } };
+
+const buildError = (code: IssueCode, spec: IssueSpec, extra?: IssueExtra): ErrorResult => ({
+  status: 'error',
+  error: { ...buildIssue(code, spec, extra), retriable: spec.retriable ?? false },
+});
+
+const specOf = (code: CoreIssueCode): IssueSpec =>
+  (CALL_ISSUES as Partial<Record<CoreIssueCode, IssueSpec>>)[code] ??
+  PAGE_ISSUES[code as Exclude<CoreIssueCode, CallIssueCode>];
+
+/** Builds an issue with any core code. Only for code that runs in the page. */
+export const createIssue = (code: CoreIssueCode, extra?: IssueExtra): WebMCPIssue =>
+  buildIssue(code, specOf(code), extra);
+
+/** An error result for `execute`, with any core code. Only for code that runs in the page. */
+export const errorResult = (code: CoreIssueCode, extra?: IssueExtra): ErrorResult =>
+  buildError(code, specOf(code), extra);
+
+/** {@link createIssue} for the caller's side: does not bring the hints of the page into the bundle. */
+export const createCallIssue = (code: CallIssueCode, extra?: IssueExtra): WebMCPIssue =>
+  buildIssue(code, CALL_ISSUES[code], extra);
+
+/** {@link errorResult} for the caller's side: does not bring the hints of the page into the bundle. */
+export const callError = (code: CallIssueCode, extra?: IssueExtra): ErrorResult =>
+  buildError(code, CALL_ISSUES[code], extra);
 
 /** Turns any issue (e.g. the unsupported `support` issue) into an execution error. */
-export function issueResult(issue: WebMCPIssue): { status: 'error'; error: WebMCPIssue & { retriable: boolean } } {
+export function issueResult(issue: WebMCPIssue): ErrorResult {
   return { status: 'error', error: { ...issue, retriable: false } };
 }
 
