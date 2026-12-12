@@ -9,7 +9,7 @@
   },
   { "name": "/utils", "path": "dist/utils/index.js", "gzip": true, "limit": "2 kB" },
   { "name": "/extension", "path": "dist/extension/index.js", "gzip": true, "limit": "6 kB" },
-  { "name": "/tabs", "path": "dist/tabs/index.js", "gzip": true, "limit": "11.5 kB" },
+  { "name": "/tabs", "path": "dist/tabs/index.js", "gzip": true, "limit": "12.5 kB" },
   {
     "name": "/tabs (one-shot only)",
     "path": "dist/tabs/index.js",

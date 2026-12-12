@@ -22,6 +22,7 @@ import {
   listTabTools,
   type TabSession,
   type TabTarget,
+  watchTab,
   withBackgroundTab,
 } from 'webmcp-consumer/tabs';
 import {
@@ -95,8 +96,15 @@ export async function tabs(tabId: number, live: boolean): Promise<string[]> {
   const session: TabSession = live ? connectTab(tabId, { inject: false }) : debugTab(tabId, { keepAwake: undefined });
   const same: RemoteWebMCPConsumer = session;
   const issue: WebMCPIssue | undefined = await enableSite('https://shop.example/*');
+  const watching: WebMCPIssue | undefined = await watchTab(tabId, { contentFile: 'vendor/content.js' });
   const url: string = await withBackgroundTab('https://shop.example/', (id) => String(id));
-  return [sum.status, url, issue?.code ?? '', ...[...tools, ...same.tools].map((tool) => tool.name)];
+  return [
+    sum.status,
+    url,
+    issue?.code ?? '',
+    watching?.code ?? '',
+    ...[...tools, ...same.tools].map((tool) => tool.name),
+  ];
 }
 
 export async function utils(webmcp: WebMCPConsumer, name: string): Promise<string[]> {

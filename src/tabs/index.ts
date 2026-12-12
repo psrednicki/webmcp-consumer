@@ -6,6 +6,7 @@
  * |---|---|
  * | the list or one call now; an agent loop in a service worker; many tabs | {@link listTabTools}, {@link executeTabTool} |
  * | a list that updates by itself, a session that follows the tab | {@link connectTab} |
+ * | a list that stays current in a service worker, for single tabs | {@link watchTab}, {@link keepWatching}, {@link onTabTools} |
  * | to know about tools without any click | {@link enableSite}, {@link onTabTools} |
  * | a page that is not open | {@link withBackgroundTab} |
  * | tools that run only in a visible page, or a frozen tab | {@link debugTab} |
@@ -17,8 +18,9 @@
 export { withBackgroundTab } from './background-tab';
 export { debugTab } from './debugger';
 export { executeTabTool, listTabTools } from './one-shot';
+export { onTabTools } from './report';
 export { connectTab } from './session';
-export { disableSite, enabledSites, enableSite, onTabTools, sitePattern, syncSites } from './sites';
+export { disableSite, enabledSites, enableSite, sitePattern, syncSites } from './sites';
 export type {
   ConnectTabOptions,
   DebugTabOptions,
@@ -31,4 +33,6 @@ export type {
   TabTarget,
   TabTools,
   TabToolsEvent,
+  WatchTabOptions,
 } from './types';
+export { keepWatching, unwatchTab, watchedTabs, watchTab } from './watch';

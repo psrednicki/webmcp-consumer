@@ -4,12 +4,8 @@
  */
 import type { WebMCPIssue } from '../core/types';
 import { createExtensionIssue } from '../extension/issues';
-import { isTabToolsMessage } from './protocol';
-import { missingPermission, TabProblem, toIssue } from './tab';
-import type { SiteOptions, TabToolsEvent } from './types';
-
-/** Default `contentFile`. */
-const CONTENT_FILE = 'webmcp-consumer.content.js';
+import { CONTENT_FILE, missingPermission, TabProblem, toIssue } from './tab';
+import type { SiteOptions } from './types';
 
 /** Id of the registered script. One script covers every enabled site. */
 const SCRIPT_ID = 'webmcp-consumer';
@@ -161,27 +157,13 @@ export async function disableSite(pattern: string, options: SiteOptions = {}): P
   return syncSites(options);
 }
 
-/**
- * Calls `listener` when a page with the ready-made content script has its tool list, and after every change. The
- * message wakes the service worker, so nothing has to stay connected: register the listener at its top level.
- * Returns an unsubscribe function.
- *
- * @example
- * ```ts
- * // service worker, at the top level
- * onTabTools(({ target, tools }) => {
- *   const text = tools.length > 0 ? String(tools.length) : '';
- *   chrome.action.setBadgeText({ tabId: target.tabId, text }).catch(() => {}); // the tab may be gone by now
- * });
- * ```
- */
-export function onTabTools(listener: (event: TabToolsEvent) => void): () => void {
-  const onMessage = (msg: unknown, sender: chrome.runtime.MessageSender): void => {
-    const tabId = sender.tab?.id;
-    if (tabId === undefined || sender.frameId !== 0 || !isTabToolsMessage(msg)) return;
-    const { documentId, url = '' } = sender;
-    listener({ target: { tabId, documentId }, url, support: msg.support, tools: msg.tools });
+/** Where Chrome itself runs the content script `file`: the enabled sites, and the manifest. */
+export async function siteScriptMatches(file: string): Promise<string[]> {
+  const { content_scripts = [] } = chrome.runtime.getManifest() as {
+    content_scripts?: { matches?: string[]; js?: string[] }[];
   };
-  chrome.runtime.onMessage.addListener(onMessage);
-  return () => chrome.runtime.onMessage.removeListener(onMessage);
+  const registered = await chrome.scripting.getRegisteredContentScripts({ ids: [SCRIPT_ID] });
+  return [...registered, ...content_scripts.filter(({ js = [] }) => js.includes(file))].flatMap(
+    ({ matches = [] }) => matches,
+  );
 }

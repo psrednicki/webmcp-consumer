@@ -28,6 +28,7 @@ function install({ tab = {}, files = true }: { tab?: Partial<Tab> | Error; files
       getURL: (path: string) => `chrome-extension://id/${path}`,
       getManifest: vi.fn(() => ({ host_permissions: ['https://fixed.example/*'] }) as object),
       onMessage: fakeEvent(),
+      sendMessage: vi.fn(async (_: object): Promise<void> => Promise.reject(new Error('nobody listens'))),
     },
     tabs: {
       get: vi.fn(async () => {
@@ -53,6 +54,21 @@ function install({ tab = {}, files = true }: { tab?: Partial<Tab> | Error; files
       registerContentScripts: vi.fn(async () => undefined),
       updateContentScripts: vi.fn(async () => undefined),
       unregisterContentScripts: vi.fn(async () => undefined),
+      getRegisteredContentScripts: vi.fn(async (): Promise<object[]> => []),
+    },
+    storage: {
+      session: {
+        data: {} as Record<string, unknown>,
+        async get(key: string | null) {
+          return key === null ? { ...this.data } : key in this.data ? { [key]: this.data[key] } : {};
+        },
+        async set(items: object) {
+          Object.assign(this.data, items);
+        },
+        async remove(key: string) {
+          delete this.data[key];
+        },
+      },
     },
   };
   vi.stubGlobal('chrome', chrome);
@@ -81,10 +97,14 @@ it('exports every approach, without side effects', async () => {
     'enableSite',
     'enabledSites',
     'executeTabTool',
+    'keepWatching',
     'listTabTools',
     'onTabTools',
     'sitePattern',
     'syncSites',
+    'unwatchTab',
+    'watchTab',
+    'watchedTabs',
     'withBackgroundTab',
   ]);
 });
@@ -242,6 +262,124 @@ it('withBackgroundTab closes the tab, also when the work fails', async () => {
   await expect(withBackgroundTab('https://shop.example/', () => Promise.reject(new Error('x')))).rejects.toThrow('x');
   expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'https://shop.example/', active: false });
   expect(chrome.tabs.remove).toHaveBeenCalledTimes(2);
+});
+
+describe('watched tabs', () => {
+  const injected = (chrome: ReturnType<typeof install>) =>
+    chrome.scripting.executeScript.mock.calls.map(([call]) => ('files' in call ? (call.files as string[])[0] : 'stop'));
+
+  it('watches until unwatched, and injects again in every new page', async () => {
+    const chrome = install();
+    const { keepWatching, unwatchTab, watchedTabs, watchTab } = await load();
+    const stop = keepWatching();
+    chrome.storage.session.data.other = 1;
+    expect(await watchTab(7, { contentFile: 'a.js' })).toBeUndefined();
+    expect(await watchedTabs()).toEqual([7]);
+    chrome.tabs.onUpdated.fire(7, { status: 'loading' });
+    chrome.tabs.onUpdated.fire(8, { status: 'complete' });
+    chrome.tabs.onUpdated.fire(7, { status: 'complete' });
+    await vi.waitFor(() => expect(injected(chrome)).toEqual(['a.js', 'a.js']));
+
+    await unwatchTab(7);
+    await unwatchTab(7);
+    expect(injected(chrome)).toEqual(['a.js', 'a.js', 'stop']);
+    expect(await watchedTabs()).toEqual([]);
+    stop();
+    for (const event of [chrome.tabs.onUpdated, chrome.tabs.onReplaced, chrome.tabs.onRemoved]) {
+      expect(event.listeners.size).toBe(0);
+    }
+  });
+
+  it('a tab that cannot be watched is not kept, one that was watched before is', async () => {
+    const chrome = install();
+    const { watchedTabs, watchTab } = await load();
+    const refuse = () => chrome.scripting.executeScript.mockRejectedValueOnce(new Error('No tab with id: 7.'));
+    refuse();
+    expect(await watchTab(7)).toMatchObject({ code: 'tab-closed' });
+    expect(await watchedTabs()).toEqual([]);
+    await watchTab(7);
+    refuse();
+    expect(await watchTab(7)).toMatchObject({ code: 'tab-closed' });
+    expect(await watchedTabs()).toEqual([7]);
+  });
+
+  it('names the permission that the manifest lacks', async () => {
+    Reflect.deleteProperty(install(), 'storage');
+    const { unwatchTab, watchedTabs, watchTab } = await load();
+    expect(await watchTab(7)).toMatchObject({ hint: expect.stringContaining('"permissions": ["storage"]') });
+    expect(await watchedTabs()).toEqual([]);
+    await unwatchTab(7);
+  });
+
+  it('a new page that cannot be used: listeners hear why, here and in other pages', async () => {
+    const chrome = install();
+    const { keepWatching, onTabTools, watchedTabs, watchTab } = await load();
+    const stop = keepWatching();
+    const seen = vi.fn();
+    const off = onTabTools(seen);
+    await watchTab(7);
+    chrome.scripting.executeScript.mockRejectedValueOnce(new Error('Cannot access a chrome:// URL'));
+    chrome.tabs.onUpdated.fire(7, { status: 'complete' });
+    await vi.waitFor(() => expect(seen).toHaveBeenCalledOnce());
+    const event = { target: { tabId: 7 }, support: { issue: { code: 'restricted-url' } }, tools: [] };
+    expect(seen).toHaveBeenCalledWith(expect.objectContaining({ target: { tabId: 7 }, url: '', tools: [] }));
+    expect(seen.mock.calls[0]?.[0]).toMatchObject(event);
+    expect(await watchedTabs()).toEqual([7]);
+
+    // The other pages get it as a message, which only counts when it comes from the extension itself.
+    const [msg] = chrome.runtime.sendMessage.mock.calls[0] as [object];
+    chrome.runtime.onMessage.fire(msg, { url: 'https://evil.example/', tab: { id: 7 }, frameId: 0 });
+    expect(seen).toHaveBeenCalledOnce();
+    chrome.runtime.onMessage.fire(msg, { url: 'chrome-extension://id/sw.js' });
+    expect(seen).toHaveBeenCalledTimes(2);
+    expect(seen.mock.calls[1]?.[0]).toMatchObject(event);
+    off();
+    stop();
+  });
+
+  it('follows a tab that Chrome unloads, and forgets a closed one', async () => {
+    const chrome = install();
+    const { keepWatching, onTabTools, watchedTabs, watchTab } = await load();
+    const stop = keepWatching();
+    const codes: unknown[] = [];
+    const off = onTabTools(({ target, support }) =>
+      codes.push([target.tabId, !support.supported && support.issue.code]),
+    );
+    await watchTab(7, { contentFile: 'a.js' });
+    chrome.tabs.onReplaced.fire(9, 7);
+    chrome.tabs.onReplaced.fire(11, 10);
+    await vi.waitFor(() => expect(codes).toEqual([[9, 'tab-discarded']]));
+    expect(await watchedTabs()).toEqual([9]);
+    expect(Object.values(chrome.storage.session.data)).toEqual([{ contentFile: 'a.js' }]);
+    chrome.tabs.onRemoved.fire(9);
+    await vi.waitFor(async () => expect(await watchedTabs()).toEqual([]));
+    off();
+    stop();
+  });
+
+  it('unwatchTab leaves a page alone that Chrome itself runs the script on, or that is not loaded', async () => {
+    const chrome = install();
+    const { unwatchTab, watchTab } = await load();
+    const unwatch = async () => {
+      chrome.scripting.executeScript.mockClear();
+      await watchTab(7);
+      await unwatchTab(7);
+      return injected(chrome);
+    };
+    Object.assign(chrome.current, { url: 'https://shop.example/cart' });
+    expect(await unwatch()).toEqual(['webmcp-consumer.content.js', 'stop']);
+    chrome.scripting.getRegisteredContentScripts.mockResolvedValueOnce([{ matches: ['https://shop.example/*'] }]);
+    expect(await unwatch()).toEqual(['webmcp-consumer.content.js']);
+    chrome.runtime.getManifest.mockReturnValueOnce({
+      content_scripts: [{ matches: ['https://shop.example/*'], js: ['webmcp-consumer.content.js'] }],
+    });
+    expect(await unwatch()).toEqual(['webmcp-consumer.content.js']);
+    await watchTab(7);
+    chrome.scripting.executeScript.mockClear();
+    chrome.current.discarded = true;
+    await unwatchTab(7);
+    expect(injected(chrome)).toEqual([]);
+  });
 });
 
 describe('sessions', () => {

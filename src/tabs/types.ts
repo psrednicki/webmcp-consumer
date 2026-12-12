@@ -164,6 +164,16 @@ export type DebugTabOptions = Omit<InjectOptions, 'wake'> & {
 };
 
 /**
+ * Options of {@link watchTab}.
+ *
+ * @example
+ * ```ts
+ * await watchTab(tabId, { contentFile: 'vendor/webmcp-consumer.content.js', wake: true });
+ * ```
+ */
+export type WatchTabOptions = PrepareTabOptions & SiteOptions;
+
+/**
  * Options of {@link enableSite} and {@link syncSites}.
  *
  * @example
@@ -192,8 +202,9 @@ export type SiteOptions = {
 export type TabToolsEvent = {
   /** The page. Pass it to {@link executeTabTool}. */
   target: TabTarget;
-  /** URL of the page. */
+  /** URL of the page. Empty when a watched tab went to a page your extension may not use. */
   url: string;
+  /** Also says why a watched tab has no usable page, see {@link keepWatching}. */
   support: Support;
   tools: ToolDescriptor[];
 };

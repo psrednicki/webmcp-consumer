@@ -17,10 +17,14 @@ describe('tabs entry', () => {
       | 'enableSite'
       | 'enabledSites'
       | 'executeTabTool'
+      | 'keepWatching'
       | 'listTabTools'
       | 'onTabTools'
       | 'sitePattern'
       | 'syncSites'
+      | 'unwatchTab'
+      | 'watchTab'
+      | 'watchedTabs'
       | 'withBackgroundTab'
     >();
   });
@@ -64,6 +68,17 @@ describe('sessions', () => {
     tabs.debugTab(1, { wake: true });
     // @ts-expect-error only for the debugger
     tabs.connectTab(1, { keepAwake: true });
+  });
+});
+
+describe('watched tabs', () => {
+  test('watchTab returns the problem, and takes the options of a one-shot and of a site', () => {
+    expectTypeOf(tabs.watchTab(1)).toEqualTypeOf<Promise<WebMCPIssue | undefined>>();
+    tabs.watchTab(1, { contentFile: 'a.js', wake: true, load: undefined });
+    // @ts-expect-error the content script is another file than the library
+    tabs.watchTab(1, { libraryFile: 'a.js' });
+    expectTypeOf(tabs.watchedTabs()).toEqualTypeOf<Promise<number[]>>();
+    expectTypeOf(tabs.keepWatching()).toEqualTypeOf<() => void>();
   });
 });
 

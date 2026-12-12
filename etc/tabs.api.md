@@ -43,6 +43,9 @@ export type InjectOptions = PrepareTabOptions & Pick<CreateWebMCPOptions, "scope
 };
 
 // @public
+export function keepWatching(): () => void;
+
+// @public
 export function listTabTools(tabId: number, options?: ListTabToolsOptions): Promise<TabTools>;
 
 // @public
@@ -100,6 +103,18 @@ export type TabToolsEvent = {
     support: Support;
     tools: ToolDescriptor[];
 };
+
+// @public
+export function unwatchTab(tabId: number): Promise<void>;
+
+// @public
+export function watchedTabs(): Promise<number[]>;
+
+// @public
+export function watchTab(tabId: number, options?: WatchTabOptions): Promise<WebMCPIssue | undefined>;
+
+// @public
+export type WatchTabOptions = PrepareTabOptions & SiteOptions;
 
 // @public
 export function withBackgroundTab<T>(url: string, work: (tabId: number) => T | Promise<T>, options?: {

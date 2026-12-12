@@ -8,6 +8,9 @@ import type { InjectOptions, PrepareTabOptions, TabTarget } from './types';
 /** Default `libraryFile`. */
 export const LIBRARY_FILE = 'webmcp-consumer.iife.js';
 
+/** Default `contentFile`. */
+export const CONTENT_FILE = 'webmcp-consumer.content.js';
+
 /** How long a page may take to load. */
 const LOAD_TIMEOUT_MS = 30_000;
 
@@ -27,7 +30,7 @@ export function toIssue(error: unknown): WebMCPIssue {
 }
 
 /** The manifest lacks a permission, so its `chrome.*` namespace does not exist. */
-export function missingPermission(permission: 'scripting' | 'debugger'): TabProblem {
+export function missingPermission(permission: 'scripting' | 'debugger' | 'storage'): TabProblem {
   return new TabProblem({
     ...createExtensionIssue('missing-permission', { severity: 'error' }),
     message: `The manifest does not request the \`${permission}\` permission.`,
