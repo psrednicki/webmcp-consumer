@@ -90,6 +90,7 @@ The full target list follows.
 | TypeDoc | `tsconfig.typedoc.json`, `pnpm docs:api` | built in CI, output in `site/`; **not deployed** |
 | CodeQL, dependency review, Scorecard | `.github/workflows/` | Scorecard results stay in code scanning; not published |
 | Renovate | `renovate.json` | no automerge for now; TypeScript majors need approval in the dashboard |
+| Dependabot alerts | GitHub | two open, both `minimatch` 10 under TypeDoc 0.28: no patched 10.x, and TypeDoc crashes with 11. Development only; wait for TypeDoc |
 
 The dependency graph (dependency review fails without it), Dependabot alerts and private vulnerability reporting are on.
 Still open, for the owner: install the Renovate app, and decide on GitHub Pages for the API docs, on publishing
@@ -220,10 +221,20 @@ Order: `types.ts` → `issues.ts` → `compat.ts` → `support.ts` → `tools.ts
   - requirements (Chrome ≥ 157, flag / origin trial);
   - FAQ (CSP, Ajv, frames, navigation).
 - CI green on the full matrix.
-- Before the first release (P28): the owner has an npm account with 2FA. Try to configure the trusted publisher
-  before the package exists (`npm trust` or npmjs.com; it expires unless the first publish succeeds within 2 days).
-  If npm refuses, the owner publishes 0.1.0 manually once; later versions go through OIDC.
 - changesets → `0.1.0` on npm (publish only on the owner's explicit request).
+
+**Released:** `0.1.0` on 2026-12-12, published by the owner from a local `master` (`pnpm release`), without provenance.
+npm needs a package to exist before it accepts a trusted publisher (P28). The registry showed only the placeholder
+`0.0.0-stage` for the first minutes; it stays in the version list and does no harm.
+
+Every later release goes through GitHub Actions. Once, right before the first of them:
+1. Configure the trusted publisher on npmjs.com: GitHub Actions, `psrednicki/webmcp-consumer`, workflow `release.yml`,
+   no environment, and **allow `npm publish`** (new configurations allow only staged publishing by default). It expires
+   unless a publish succeeds within 2 days.
+2. Set the repository variable `NPM_PUBLISH=true`.
+
+For every release: the bot opens the "version packages" PR without checks, because GitHub starts no workflows for it.
+Close and reopen it, wait for green checks, then merge.
 
 ✔ A newcomer runs the example from the README in under 10 minutes (hard criterion, P25).
 
