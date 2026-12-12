@@ -1,0 +1,38 @@
+# webmcp-consumer
+
+## 0.1.0
+
+### Minor Changes
+
+- b4b7691: Add the core `createWebMCP()`: support detection with actionable issues, the tool list with frame-scoped ids and
+  change tracking, and `execute()` with timeout, cancellation, navigation handling and normalized results. The IIFE
+  build exposes it as the `WebMCPConsumer` global.
+- 36547c6: `diagnoseTab()` reports `content-script-too-early` when the page has WebMCP through an origin trial, but a content
+  script that ran at `document_start` hid it from the extension. Over `/rpc`, a result too large for the channel now fails
+  at once with `result-not-sent` instead of a late `channel-timeout`. Option types accept an explicit `undefined`, so
+  optional values can be passed through under `exactOptionalPropertyTypes`.
+- 31af5f3: Add `/extension`: `diagnoseTab(tabId)` checks, read-only, why the library may not work in a tab (tab URL,
+  restricted pages, `file://` access, manifest, granted host permissions, and a probe for the library and its
+  `support`) and returns a plain `DiagnoseReport`. `explainChromeError(err)` turns `chrome.*` errors such as
+  "Receiving end does not exist" or "Extension context invalidated" into issues with hints. New issue codes:
+  `missing-host-permission`, `restricted-url`, `file-access-disabled`, `missing-permission`,
+  `content-script-not-matching`, `min-chrome-version`, `host-permission-not-granted`, `library-not-loaded`,
+  `extension-reloaded` and `tab-closed`.
+- dfcaec8: Add `/rpc`: `exposeWebMCP(webmcp, channel)` serves the consumer over any client-supplied channel (e.g. a
+  `chrome.runtime.Port`), and `createRemoteWebMCP(channel)` gives the same API on the other side, without
+  `getNativeTool`. Versioned plain-JSON protocol, with the issues `no-receiver`, `channel-timeout`, `channel-closed`
+  and `protocol-mismatch`. The IIFE build now also exposes `exposeWebMCP`.
+- 38cf455: Add `/utils`, pure helpers for a model loop. `toToolDefinitions(tools, format)` turns the tool list into definitions
+  for `'anthropic'`, `'openai'` (Responses API), `'mcp'` or neutral `'json-schema'`, with allowed and unique names, and
+  returns `idByName` to run a call by tool id. `needsConfirmation(tool, policy?)` says when to ask the user,
+  `truncate(result, maxChars)` gives the result as text of a limited length, and `spotlight(result, { mode })` marks it
+  as untrusted data.
+
+### Patch Changes
+
+- c6f0f1e: `execute()` reports `invalid-input` instead of `unknown-error` when a form tool refuses a value, e.g. `14:30:00Z` for a
+  time field (Chrome 159 and newer; Chrome 157 still reports `tool-failed`). The `invalid-input` hint now points to the
+  tool's `inputSchema`.
+- fa4ee96: Add the package README: quick start, integration recipes, issue codes and FAQ.
+- bcb1267: The `tool-failed` hint now says what to check: the input against `inputSchema`, and the page's console, where Chrome
+  logs the tool's own error. The README explains how to reconnect after a reload or the back/forward cache.

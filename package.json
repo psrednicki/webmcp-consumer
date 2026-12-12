@@ -1,6 +1,6 @@
 {
   "name": "webmcp-consumer",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Consume WebMCP tools exposed by a web page: detect, list, track changes and execute with actionable errors.",
   "keywords": [
     "webmcp",
