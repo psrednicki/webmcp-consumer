@@ -36,6 +36,7 @@ describe('explainChromeError', () => {
     ['No tab with id: 999999', 'tab-closed'],
     ['No document with id 6A8A878776E48258960A964330527CDA in tab with id 1284079874', 'page-changed'],
     // Recorded by spike S21.
+    ['Frame with ID 0 is showing error page', 'restricted-url'],
     ['No tab with given id 999999.', 'tab-closed'],
     ["Could not load file: 'missing.js'.", 'library-file-missing'],
     ['Another debugger is already attached to the tab with id: 1284079874.', 'debugger-busy'],

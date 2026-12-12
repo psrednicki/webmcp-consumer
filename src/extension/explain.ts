@@ -33,6 +33,7 @@ function hostDetail(message: string): string | undefined {
  * |---|---|
  * | `Receiving end does not exist` | `no-receiver` |
  * | `Cannot access a chrome:// URL`, `cannot be scripted`, `Cannot access contents of url "chrome://…"` | `restricted-url` |
+ * | `is showing error page` | `restricted-url`, the hint says that the site did not load |
  * | `Cannot access contents of url`, `must request permission to access`, `Missing host permission for the tab` | `missing-host-permission` |
  * | `Extension context invalidated` | `extension-reloaded` |
  * | `No tab with id`, `No tab with given id`, `The tab was closed` | `tab-closed` |
@@ -81,6 +82,10 @@ export function explainChromeError(err: unknown): WebMCPIssue {
       : undefined;
     const detail = hostDetail(message) ?? unloaded;
     return createExtensionIssue('missing-host-permission', detail === undefined ? extra : { ...extra, detail });
+  }
+  if (/showing error page/i.test(message)) {
+    const detail = 'The tab shows an error page: the site did not load. Reload the tab and try again.';
+    return createExtensionIssue('restricted-url', { ...extra, detail });
   }
   if (/Extension context invalidated/i.test(message)) return createExtensionIssue('extension-reloaded', extra);
   // Before `tab-closed`: the whole message is "No document with id … in tab with id …".

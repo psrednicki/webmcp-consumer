@@ -156,6 +156,7 @@ Message fragments as recorded by spike S8 on Chrome 157, 159 and 160:
 | `Cannot access a chrome:// URL` / `The extensions gallery cannot be scripted` / `Cannot access contents of url "chrome://…"` | `restricted-url` |
 | `Cannot access contents of url "<url>". Extension manifest must request permission to access this host.` | `missing-host-permission` (the hint names the entry for `<url>`) |
 | `Missing host permission for the tab` | `missing-host-permission` |
+| `Frame with ID 0 is showing error page` | `restricted-url` (the hint says that the site did not load) |
 | `Cannot access contents of the page` (no URL in the message; also what Chrome says for a discarded tab, S15) | `missing-host-permission` (the hint also points at `tab.discarded`) |
 | `Extension context invalidated` | `extension-reloaded` |
 | `No tab with id` | `tab-closed` |
