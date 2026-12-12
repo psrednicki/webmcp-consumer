@@ -22,6 +22,7 @@ import {
   toToolDefinitions,
   truncate,
 } from 'webmcp-consumer/utils';
+import { validateInput } from 'webmcp-consumer/validate';
 
 const options: CreateWebMCPOptions = { scope: 'local', fromOrigins: ['https://widget.example'], debounceMs: 50 };
 
@@ -76,6 +77,13 @@ export function rpc(webmcp: WebMCPConsumer, port: MessagePort): RemoteWebMCPCons
 export async function extension(tabId: number): Promise<string[]> {
   const report: DiagnoseReport = await diagnoseTab(tabId);
   return [...report.issues, explainChromeError(new Error('x'))].map((issue) => issue.hint);
+}
+
+export function validate(tool: ToolDescriptor): string | undefined {
+  // @ts-expect-error primitives are not tool input
+  validateInput(tool, 'text');
+  const issue: WebMCPIssue | null = validateInput(tool, { query: 'shoes' });
+  return issue?.message;
 }
 
 export async function utils(webmcp: WebMCPConsumer, name: string): Promise<string[]> {

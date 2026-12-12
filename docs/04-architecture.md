@@ -33,7 +33,7 @@ Package name: **`webmcp-consumer`** (decided 2026-12-11).
 webmcp-consumer             core: createWebMCP() — runs in the page context
 webmcp-consumer/rpc         optional: expose / call remotely over any message channel (no chrome.*)
 webmcp-consumer/utils       optional: pure helpers (annotations, spotlighting, truncation, schema formats)
-webmcp-consumer/validate    0.2.0, optional: inputSchema validation (peer: @cfworker/json-schema — Ajv does not work in MV3)
+webmcp-consumer/validate    optional: inputSchema validation (peer: @cfworker/json-schema — Ajv does not work in MV3)
 webmcp-consumer/extension   optional: integration diagnostics — diagnoseTab(tabId), explainChromeError(err); read-only chrome.*
 webmcp-consumer/iife        dist/webmcp-consumer.iife.js — core + exposeWebMCP, sets globalThis.WebMCPConsumer;
                             for executeScript({ files }) and page.addScriptTag
@@ -264,6 +264,28 @@ sentence for `navigated` and `error`.
 - `instruction` is constant per mode, so it can sit in the system prompt without breaking a prompt cache. It is
   separate from `text` because models are taught to distrust instructions inside tool results
   ([Anthropic, prompt injections](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks)).
+
+## `/validate` — input against `inputSchema` (since 0.2.0)
+
+```ts
+import { validateInput } from 'webmcp-consumer/validate';
+
+const issue = validateInput(tool, input);   // WebMCPIssue | null
+```
+The browser does not do this check (S13). Optional peer dependency: `@cfworker/json-schema`, an interpreting validator
+without `eval` or `new Function` (D6). The core never imports `/validate` (a Biome rule), and it is not in the IIFE.
+
+- One `invalid-input` issue whose `message` lists every problem, one per line, as `- <JSON pointer>: <problem>` (P40). It
+  is capped at 10 problems of 300 characters: it usually goes back to a model, and an `enum` can be huge.
+- `null` also means "nothing to check against": no `inputSchema`, or a schema the validator cannot process (an unresolved
+  or endless `$ref`, an invalid `pattern`). That is the page's mistake, not the input's (P41).
+- A malformed schema that the validator can still read, e.g. `type: 'strin'`, counts as a schema: it rejects the input.
+- The check runs on the JSON the tool would get: `undefined` values are dropped, a `Date` becomes a string, and a missing
+  input is `{}`. Primitives and values that are not JSON give `invalid-input`, also without a schema.
+- The draft comes from `$schema` (4, 6 and 7, 2019-09, 2020-12); 2020-12 without one.
+- Known `format` values are checked. Others are ignored, also the regular expressions Chrome writes there for some form
+  fields: such a value can still end in `invalid-input` from `execute()`.
+- `pattern` comes from the page and runs where `validateInput()` is called, so a hostile page can slow that context down.
 
 ## Tests
 - Unit (vitest + a fake `document.modelContext`): diff, debounce, compat, error mapping, rpc.

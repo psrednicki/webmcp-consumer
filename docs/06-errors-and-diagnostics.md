@@ -17,8 +17,9 @@ type WebMCPIssue = {
 Rule: the library **never registers tools** (`registerTool` is never called); it only reads and executes them.
 
 Codes form **one `IssueCode` union** for every layer. Hint texts live with the subpath that raises them
-(core, `/rpc`, `/extension`), so the core bundle carries only core hints (decision P16). A unit test checks that
-every code has exactly one entry and appears in this document.
+(core, `/rpc`, `/validate`, `/extension`), so the core bundle carries only core hints (decision P16). A unit test checks
+that every code has exactly one owner and appears in this document. `/validate` raises the core code `invalid-input` with
+its own hint.
 
 ## Layers
 
@@ -56,7 +57,7 @@ consulted; it only picks the hint when the API is missing.
 |---|---|---|---|
 | `not-found` | `NotFoundError`, unknown name, or a stale `id` (the definition changed) | no | "The tool is gone or its definition changed (unregistered, re-registered or the page reloaded). Refresh the list." |
 | `ambiguous-name` | several tools share the name and none of them is local | no | "Several frames expose a tool with this name. Call it by id: …" |
-| `invalid-input` | `TypeError` from `executeTool` (the input is not a JSON object or array, P34), `DataError` (a form tool refused the input, e.g. `14:30:00Z` for a time field; on Chrome 157 `UnknownError` → `tool-failed`, P33), or `/validate`. The tool did not run | no | the validation message, or "Pass a plain JSON object or array that matches the tool's `inputSchema`. For a form tool, `format` can be a regular expression the value must match (e.g. `14:30` for a time field)." |
+| `invalid-input` | `TypeError` from `executeTool` (the input is not a JSON object or array, P34), `DataError` (a form tool refused the input, e.g. `14:30:00Z` for a time field; on Chrome 157 `UnknownError` → `tool-failed`, P33), or `validateInput()` from `/validate` (the input does not match `inputSchema`; `message` lists the problems). The tool did not run | no | `/validate`: "Fix the values listed in `message`, or send `message` back to the model so it can correct its call. The tool did not run." `execute`: "Pass a plain JSON object or array that matches the tool's `inputSchema`. For a form tool, `format` can be a regular expression the value must match (e.g. `14:30` for a time field)." |
 | `tool-failed` | `OperationError`; on Chrome 157 `UnknownError` (P33) | no | "The page's tool threw or returned a non-serializable result. Check the input against the tool's `inputSchema`. Chrome logs the tool's own error in the page's console." |
 | `timeout` | our timeout (`timeoutMs`, default 60 000) | no (it may have run, P20) | "The tool did not respond within `timeoutMs`. It may still have run; check before retrying." |
 | `cancelled` | `call.cancel()` or the caller's `signal` | no | "The call was cancelled by the caller." |

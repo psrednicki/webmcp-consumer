@@ -205,7 +205,8 @@ Order: `types.ts` → `issues.ts` → `compat.ts` → `support.ts` → `tools.ts
 
 - `/utils` (done): `needsConfirmation`, `spotlight`, `truncate`, `toToolDefinitions(tools, format)` with name mapping.
   ✔ Unit and type tests for every format; e2e: same-name tools of two frames run by `idByName`.
-- `/validate`: `validateInput(tool, input)` → issue `invalid-input`.
+- `/validate` (done): `validateInput(tool, input)` → issue `invalid-input` or `null` (P40, P41).
+  ✔ Unit and type tests; e2e: real schemas of script and form tools, and input Chrome would let through.
 
 ## Step 5 — example, docs, 0.1.0
 
