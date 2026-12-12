@@ -140,6 +140,38 @@ test("reports navigated when the tool's iframe navigates (157: tool-failed, P33)
   }
 });
 
+test('reports invalid-input when a form refuses a value (157: tool-failed, P33)', async ({ page }, testInfo) => {
+  await page.goto(`${ORIGIN}/declarative-fields.html`);
+  await pageReady(page);
+  await injectLibrary(page);
+  const out = await page.evaluate(async () => {
+    const webmcp = window.WebMCPConsumer.createWebMCP();
+    await webmcp.ready;
+    const form = document.querySelector('form') as HTMLFormElement;
+    const state = () => ({
+      values: Object.fromEntries(new FormData(form)),
+      submits: window.spike.log.filter((e) => e.event === 'submit').length,
+    });
+    const run = (input: Record<string, string>) => webmcp.execute('probe', input).result;
+    const refused = await run({ note: 'hi', time: '14:30:00Z', 'datetime-local': '2026-12-24T14:30:00Z' });
+    const afterRefused = state();
+    const accepted = await run({ note: 'hi', time: '14:30', 'datetime-local': '2026-12-24T14:30' });
+    return { refused, afterRefused, accepted, afterAccepted: state() };
+  });
+  expect(out.refused).toMatchObject({
+    status: 'error',
+    error:
+      testInfo.project.name === 'cft-157'
+        ? { code: 'tool-failed', retriable: false, cause: { name: 'UnknownError' } }
+        : { code: 'invalid-input', retriable: false, cause: { name: 'DataError' } },
+  });
+  // The tool did not run: nothing was submitted, and not even the valid value was filled in.
+  expect(out.afterRefused).toEqual({ values: { note: '', time: '', 'datetime-local': '' }, submits: 0 });
+  const values = { note: 'hi', time: '14:30', 'datetime-local': '2026-12-24T14:30' };
+  expect(out.accepted).toMatchObject({ status: 'success', data: values });
+  expect(out.afterAccepted).toEqual({ values, submits: 1 });
+});
+
 test('declarative tools: respondWith result, and navigated when the submit navigates', async ({ page }) => {
   await page.goto(`${ORIGIN}/landing.html`);
   await page.evaluate(async () => {

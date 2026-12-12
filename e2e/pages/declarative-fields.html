@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>declarative-fields</title>
+<!-- Fields whose values Chrome checks before it fills the form. A submit answers with the form's values. -->
+<form toolname="probe" tooldescription="Returns the form values." toolautosubmit>
+  <input name="note">
+  <input name="time" type="time">
+  <input name="datetime-local" type="datetime-local">
+  <button type="submit">Send</button>
+</form>
+<script type="module">
+  import './tools.js';
+
+  document.querySelector('form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    window.spike.record('submit');
+    e.respondWith(Promise.resolve(Object.fromEntries(new FormData(e.target))));
+  });
+  window.spike.ready = true;
+</script>

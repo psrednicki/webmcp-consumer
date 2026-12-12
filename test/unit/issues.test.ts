@@ -71,7 +71,8 @@ const EXPECTED_HINTS: Record<CoreIssueCode, string> = {
   'not-found':
     'The tool is gone or its definition changed (unregistered, re-registered or the page reloaded). Refresh the list.',
   'ambiguous-name': 'Several frames expose a tool with this name. Call it by id:',
-  'invalid-input': 'Pass a plain JSON object or array as input.',
+  'invalid-input':
+    "Pass a plain JSON object or array that matches the tool's `inputSchema`. For a form tool, `format` can be a regular expression the value must match (e.g. `14:30` for a time field).",
   'tool-failed':
     "The page's tool threw or returned a non-serializable result. Check the input against the tool's `inputSchema`. Chrome logs the tool's own error in the page's console.",
   timeout: 'The tool did not respond within `timeoutMs`. It may still have run; check before retrying.',
@@ -267,6 +268,7 @@ describe('mapExecuteError', () => {
   const dom = (name: string) => new DOMException(name, name);
   it.each([
     [new TypeError('bad input'), 'invalid-input'],
+    [dom('DataError'), 'invalid-input'],
     [dom('OperationError'), 'tool-failed'],
     [dom('UnknownError'), 'tool-failed'],
     [dom('NotFoundError'), 'not-found'],

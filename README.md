@@ -304,7 +304,7 @@ Every issue is `{ code, severity, message, hint, docs?, cause? }`. The full cata
 | `multiple-instances` | core | `createWebMCP()` ran twice in one frame; the first instance is reused. |
 | `not-found` | execute | The tool is gone or its definition changed. Refresh the list. |
 | `ambiguous-name` | execute | Several frames have a tool with this name. Run it by `id`. |
-| `invalid-input` | execute | The input is not a plain JSON object or array. |
+| `invalid-input` | execute | The input is not a plain JSON object or array, or a form tool refused a value. The tool did not run. |
 | `tool-failed` | execute | The page's tool threw. Chrome logs its error in the page's console. |
 | `timeout` | execute | No answer within `timeoutMs`. The tool may still have run. |
 | `cancelled` | execute | `cancel()` or your `signal`. |
