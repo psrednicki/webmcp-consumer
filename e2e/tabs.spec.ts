@@ -271,6 +271,74 @@ for (const how of ['connectTab', 'debugTab'] as const) {
       expect(await page.evaluate(() => session.issues)).toEqual([]);
     });
 
+    test('survives other origins, history, protected and failed pages, and unloading', async ({
+      launchWithExtension,
+    }) => {
+      const { context, serviceWorker, extensionId } = await launchWithExtension({
+        path: await withDebugger({ host_permissions: ['http://localhost/*', 'http://127.0.0.1/*'] }),
+      });
+      const demo = await openDemo(context, 'Work');
+      const page = await openTabsApi(context, extensionId);
+      const tab = await tabId(serviceWorker, demoUrl('Work'));
+      await start(page, how, tab);
+      const list = () => page.evaluate(() => session.execute<{ list: string }>('list_todos').result);
+      const problem = () => page.evaluate(() => (session.support.supported ? '' : session.support.issue.code));
+      const cross = demoUrl('Cross').replace('localhost', '127.0.0.1');
+
+      const running = page.evaluate(() => session.execute('export_todos').result);
+      await expect(demo.locator('#status')).toHaveText('Exporting…');
+      await demo.goto(cross);
+      expect(await running).toEqual({ status: 'navigated' });
+      expect(await list()).toMatchObject({ data: { list: 'Cross' } });
+      await demo.goBack();
+      expect(await list()).toMatchObject({ data: { list: 'Work' } });
+      await demo.goForward();
+      expect(await list()).toMatchObject({ data: { list: 'Cross' } });
+
+      // A page the extension may not touch takes the tools away, and the next page brings them back.
+      await demo.goto('chrome://version');
+      await expect.poll(problem).toBe('restricted-url');
+      expect(await names(page)).toEqual([]);
+      expect(await list()).toMatchObject({ error: { code: 'restricted-url' } });
+      await demo.goto(demoUrl('Work'));
+      await expect.poll(() => names(page)).toEqual(TOOLS);
+
+      // Nothing listens on this port.
+      await demo.goto('http://localhost:1/').catch(() => undefined);
+      await expect.poll(() => names(page)).toEqual([]);
+      await demo.goto(demoUrl('Work'));
+      await expect.poll(() => names(page)).toEqual(TOOLS);
+
+      const unloaded = await serviceWorker.evaluate(async (id) => (await chrome.tabs.discard(id))?.id, tab);
+      await expect.poll(() => names(page)).toEqual([]);
+      expect(await list()).toMatchObject({ status: 'success', data: { list: 'Work' } });
+      expect(await page.evaluate(() => session.tabId)).toBe(unloaded);
+    });
+
+    test('destroy() at any moment leaves the tab free', async ({ launchWithExtension }) => {
+      const { context, serviceWorker, extensionId } = await launchWithExtension({ path: await withDebugger() });
+      await openDemo(context, 'Work');
+      const page = await openTabsApi(context, extensionId);
+      const tab = await tabId(serviceWorker, demoUrl('Work'));
+      const support = await page.evaluate(
+        async ({ how, tab }) => {
+          // The moments differ from run to run; none of them may leave a session behind.
+          for (let wait = 0; wait < 40; wait += 4) {
+            const short = tabs[how](tab, files);
+            if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+            short.destroy();
+            await short.ready;
+          }
+          const last = tabs[how](tab, files);
+          await last.ready;
+          last.destroy();
+          return last.support;
+        },
+        { how, tab },
+      );
+      expect(support).toEqual({ supported: true });
+    });
+
     test('tools of iframes', async ({ launchWithExtension }) => {
       const { context, serviceWorker, extensionId } = await launchWithExtension({ path: await withDebugger() });
       const demo = await context.newPage();

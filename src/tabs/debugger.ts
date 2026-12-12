@@ -23,6 +23,9 @@ type Params = Record<string, unknown>;
 type Evaluated = { result?: { value?: unknown }; exceptionDetails?: { text?: string } };
 type Listener = (method: string, params: Params) => void;
 
+/** Tabs whose last session is still letting go. A new one waits for it, or Chrome would call the tab busy. */
+const releases = new Map<number, Promise<void>>();
+
 /** Reads the library from the extension, to evaluate it in the page. */
 async function readLibrary(file: string): Promise<string> {
   const response = await fetch(chrome.runtime.getURL(file)).catch(() => undefined);
@@ -70,6 +73,9 @@ function createDebuggerTransport(options: DebugTabOptions, end: (issue: WebMCPIs
   /** The tab we are attached to, and the attempt to attach. Pages come and go, the debugger stays. */
   let tabId: number | undefined;
   let attached: Promise<void> | undefined;
+  let disposed = false;
+  /** Ends the connection to the current page. */
+  let gone: (() => void) | undefined;
   const listeners = new Set<Listener>();
 
   const send = async <R>(method: string, params: Params = {}): Promise<R> =>
@@ -82,8 +88,12 @@ function createDebuggerTransport(options: DebugTabOptions, end: (issue: WebMCPIs
     if (source.tabId !== tabId) return;
     const lost = attached;
     attached = undefined;
-    // A closed or unloaded tab is the business of `followTab()`.
-    if (!lost || reason === 'target_closed') return;
+    if (!lost) return;
+    // Chrome also says this when the tab goes to a page that it protects, or unloads. `followTab()` takes it from here.
+    if (reason === 'target_closed') {
+      gone?.();
+      return;
+    }
     end({
       ...createRpcIssue('channel-closed', `Chrome ended the debugging session (${reason}).`),
       hint:
@@ -91,13 +101,22 @@ function createDebuggerTransport(options: DebugTabOptions, end: (issue: WebMCPIs
         'connect again. A tool that was running may have finished.',
     });
   };
+  const detach = (id: number): Promise<void> => chrome.debugger.detach({ tabId: id }).catch(() => undefined);
   const attach = (id: number): Promise<void> => {
     if (attached && tabId === id) return attached;
     tabId = id;
-    const attempt = chrome.debugger.attach({ tabId: id }, PROTOCOL_VERSION).then(async () => {
-      await send('Page.enable');
-      if (options.keepAwake !== false) await send('Emulation.setFocusEmulationEnabled', { enabled: true });
-    });
+    const attempt = (async () => {
+      await releases.get(id);
+      if (disposed) throw new Error('The session was destroyed.');
+      await chrome.debugger.attach({ tabId: id }, PROTOCOL_VERSION);
+      try {
+        await send('Page.enable');
+        if (options.keepAwake !== false) await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+      } catch (error) {
+        await detach(id);
+        throw error;
+      }
+    })();
     attached = attempt;
     attempt.catch(() => {
       if (attached === attempt) attached = undefined;
@@ -153,20 +172,28 @@ function createDebuggerTransport(options: DebugTabOptions, end: (issue: WebMCPIs
           if (msg.type === 'result' || msg.type === 'result-failed') running.delete(msg.callId);
           onMessage?.(msg);
         } else if (method === 'Page.frameNavigated' && !(params.frame as { parentId?: string }).parentId) {
-          listeners.delete(listener);
-          onGone();
-          // Chrome drops what the page sends while it unloads, so its own `navigated` results never arrive.
-          for (const callId of running) {
-            onMessage?.(message({ type: 'result', callId, result: { status: 'navigated' } }));
-          }
-          onClose?.();
+          gone?.();
         }
+      };
+      const close = (): void => {
+        listeners.delete(listener);
+        if (gone === pageGone) gone = undefined;
+      };
+      const pageGone = (): void => {
+        close();
+        onGone();
+        // Chrome drops what the page sends while it unloads, so its own `navigated` results never arrive.
+        for (const callId of running) {
+          onMessage?.(message({ type: 'result', callId, result: { status: 'navigated' } }));
+        }
+        onClose?.();
       };
       const evaluate = async (expression: string): Promise<void> => {
         const { exceptionDetails } = await send<Evaluated>('Runtime.evaluate', { expression, contextId });
         if (exceptionDetails) throw new Error(exceptionDetails.text ?? 'The library did not start.');
       };
       listeners.add(listener);
+      gone = pageGone;
       try {
         await send('Runtime.addBinding', { name: SEND, executionContextName: worldName });
         await evaluate(library);
@@ -182,7 +209,7 @@ function createDebuggerTransport(options: DebugTabOptions, end: (issue: WebMCPIs
           },
         );`);
       } catch (error) {
-        listeners.delete(listener);
+        close();
         throw error;
       }
       return {
@@ -206,18 +233,26 @@ function createDebuggerTransport(options: DebugTabOptions, end: (issue: WebMCPIs
             };
           },
         },
-        close: () => void listeners.delete(listener),
+        close,
       };
     },
     dispose() {
+      disposed = true;
       if (chrome.debugger === undefined) return;
       chrome.debugger.onEvent.removeListener(onEvent);
       chrome.debugger.onDetach.removeListener(onDetach);
-      const detach = (): void => {
-        chrome.debugger.detach({ tabId: tabId as number }).catch(() => undefined);
-      };
+      if (!attached || tabId === undefined) return;
+      const id = tabId;
       // Destroyed while attaching: detach as soon as Chrome is done. If it refused us, the session is not ours.
-      void attached?.then(detach, () => undefined);
+      const release = attached
+        .then(
+          () => detach(id),
+          () => undefined,
+        )
+        .then(() => {
+          if (releases.get(id) === release) releases.delete(id);
+        });
+      releases.set(id, release);
       attached = undefined;
     },
   };
