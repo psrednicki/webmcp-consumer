@@ -87,13 +87,13 @@ The full target list follows.
 | `knip` | `knip.json`, `pnpm check:unused` | the example extension is a separate project and is left out |
 | Coverage | `vitest.config.ts`, `pnpm test:coverage` | 90% threshold for `src/core`; measured 92% branches, 96–99% for the rest |
 | API reports | `scripts/api-report.ts`, `etc/*.api.md`, `pnpm api:check` | one report per typed subpath, read from `dist/` |
-| TypeDoc | `tsconfig.typedoc.json`, `pnpm docs:api` | built in CI, output in `site/`; **not deployed** |
+| TypeDoc | `tsconfig.typedoc.json`, `pnpm docs:api` | built in CI, output in `site/`; `docs.yml` publishes `master` to <https://psrednicki.github.io/webmcp-consumer/> |
 | CodeQL, dependency review, Scorecard | `.github/workflows/` | Scorecard results stay in code scanning; not published |
 | Renovate | `renovate.json` | no automerge for now; TypeScript majors need approval in the dashboard |
 | Dependabot alerts | GitHub | two open, both `minimatch` 10 under TypeDoc 0.28: no patched 10.x, and TypeDoc crashes with 11. Development only; wait for TypeDoc |
 
 The dependency graph (dependency review fails without it), Dependabot alerts and private vulnerability reporting are on.
-Still open, for the owner: install the Renovate app, and decide on GitHub Pages for the API docs, on publishing
+Still open, for the owner: install the Renovate app, and decide on publishing
 Scorecard results (badge) and on automerge for devDependencies.
 
 **Community files (root and `.github/`):**

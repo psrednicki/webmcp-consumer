@@ -427,6 +427,7 @@ page). Over `/rpc`, the port closes too.
 
 | Document | Contents |
 |---|---|
+| [API reference](https://psrednicki.github.io/webmcp-consumer/) | Every export with examples, generated from `master` |
 | [docs/01-webmcp-api.md](docs/01-webmcp-api.md) | WebMCP: page and consumer API, events, errors, Chrome version matrix |
 | [docs/02-chrome-extension-platform.md](docs/02-chrome-extension-platform.md) | Notes for integrators (MV3: scripting, activeTab, tabs, CSP, service worker, testing) |
 | [docs/03-landscape.md](docs/03-landscape.md) | Existing solutions and the niche |
