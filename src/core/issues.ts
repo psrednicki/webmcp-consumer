@@ -118,7 +118,9 @@ export const CORE_ISSUES: Readonly<Record<CoreIssueCode, IssueSpec>> = {
   'invalid-input': {
     severity: 'error',
     message: 'The input was rejected.',
-    hint: 'Pass a plain JSON object or array as input.',
+    hint:
+      "Pass a plain JSON object or array that matches the tool's `inputSchema`. For a form tool, `format` can be a " +
+      'regular expression the value must match (e.g. `14:30` for a time field).',
     retriable: false,
   },
   'tool-failed': {
@@ -203,6 +205,8 @@ export function issueResult(issue: WebMCPIssue): { status: 'error'; error: WebMC
 
 const NAME_TO_CODE: Record<string, CoreIssueCode> = {
   TypeError: 'invalid-input',
+  // A form tool refused a value, before filling or submitting the form (Chrome 157: UnknownError, P33).
+  DataError: 'invalid-input',
   OperationError: 'tool-failed',
   // Chrome 157 reports a throwing tool, an unregistered tool and a navigation as UnknownError (P33).
   UnknownError: 'tool-failed',

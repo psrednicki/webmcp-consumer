@@ -81,6 +81,7 @@ interface ModelContext : EventTarget {
 | `AbortError` | the target document navigated or unloaded mid-call; 157: `UnknownError` |
 | `signal.reason` | the caller aborted its `signal` (whatever value was passed to `abort()`) |
 | `TypeError` | the input is a primitive, `null` or not JSON-serializable; or the first argument is not a `Tool` |
+| `DataError` | a declarative (form) tool refused the input: a value its field cannot hold, an unknown parameter or an array; 157: `UnknownError` |
 | `NotSupportedError` | opaque origin |
 | `InvalidStateError` | the caller's or the target's document is not fully active |
 | `NotAllowedError` | the `tools` permission is not granted |

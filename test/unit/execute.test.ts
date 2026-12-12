@@ -237,7 +237,8 @@ describe('execute', () => {
     ['InvalidStateError', 'invalid-state', true],
     ['NotAllowedError', 'permissions-policy', false],
     ['NotSupportedError', 'opaque-origin', false],
-    ['DataError', 'unknown-error', false],
+    ['DataError', 'invalid-input', false],
+    ['SyntaxError', 'unknown-error', false],
   ])('maps %s to %s', async (name, code, retriable) => {
     const webmcp = await setup();
     vi.spyOn(fake, 'executeTool').mockRejectedValueOnce(new DOMException('x', name));

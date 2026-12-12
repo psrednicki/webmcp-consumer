@@ -137,13 +137,18 @@ writes the raw observations to `.cache/spike-results/<project>/`. "All" means th
 | `executeTool({}, …)` / `executeTool(null, …)` | `TypeError` "parameter 1 is not of type 'Tool'." (157: "…not of type 'RegisteredTool'." / "Failed to read the 'description' property from 'RegisteredTool'…") |
 | tool throws | `OperationError` "Tool execution failed." (157: `UnknownError` "Tool was executed but the invocation failed…") |
 | unregistered tool | `NotFoundError` "The requested tool was not found or is not accessible." (157: `UnknownError` "The operation failed for an unknown transient reason (e.g. out of memory).") |
+| form tool: a value the field cannot hold (`'14:30:00Z'` for `time`, `'abc'` for `number`, an unknown option), an unknown parameter, `null` or an object as a value, or an array as input | `DataError` "Failed to parse tool input arguments." (157: `UnknownError` with the reason, e.g. `Invalid value "14:30:00Z" for parameter time`) |
+| form tool: a value the field holds but form validation refuses (`min` / `max`, `step`, `required`, `email`) | `OperationError` "Tool execution failed." (157: `UnknownError` "Form validation failed: …") |
 | `getTools({ fromOrigins: ['http://example.com' \| 'not a url' \| '*'] })` | `SecurityError` "Only secure origins are allowed in the fromOrigins list." |
 | `fromOrigins` with an unknown https origin / an origin with a path | accepted (ignored / treated as the origin) |
 | `signal` aborted without reason | `AbortError` "signal is aborted without reason"; already aborted → rejected at once, the tool never starts |
 | `signal.abort(reason)` | rejects with **the same `reason` object**; the page's tool sees a generic `AbortError`, not the caller's reason; `toolcancel` fires |
 | `getTools()` / `registerTool()` / `waitForToolsUntil()` with `Permissions-Policy: tools=()` | `NotAllowedError` "Access to the feature "tools" is disallowed by permissions policy." |
 
-A rejected input never starts the tool (no `toolactivated`), so `invalid-input` is safe to report as "did not run".
+An input rejected with `TypeError` never starts the tool (no `toolactivated`). One rejected with `DataError` (added on
+2026-12-12, same Chrome versions) does fire `toolactivated`, but Chrome checks every value first: no field is filled and
+there is no `submit` event (all). So `invalid-input` is safe to report as "did not run". After a failed form validation
+the fields stay filled, also without a `submit`; that stays `tool-failed`.
 
 #### Proposals from the spikes (need the owner's OK before step 3)
 
