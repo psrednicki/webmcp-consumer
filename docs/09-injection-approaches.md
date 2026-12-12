@@ -53,8 +53,33 @@ Measured in hidden tabs, Chrome 159, medians on one Windows PC:
 The first list is slow only because Chrome slows down timers in hidden tabs. Listing and calling a tool in 20 hidden tabs
 at once took 1.1 s, and `withBackgroundTab()` about 1 s from opening the tab to closing it.
 
-Sizes, minified and gzipped: `/tabs` with only approach 1 is about 6 kB in your extension, all of it about 12 kB. A page
-gets the library (6 kB).
+## Only what you use
+
+Each approach has an entry of its own. Sizes are minified and gzipped, with everything the approach needs:
+
+| Entry | Functions | Size |
+|---|---|---|
+| `webmcp-consumer/tabs/one-shot` | `listTabTools`, `executeTabTool` | 4.2 kB |
+| `webmcp-consumer/tabs/connect` | `connectTab` | 7.0 kB |
+| `webmcp-consumer/tabs/watch` | `watchTab`, `unwatchTab`, `watchedTabs`, `keepWatching`, `onTabTools` | 4.4 kB |
+| `webmcp-consumer/tabs/sites` | `enableSite`, `disableSite`, `enabledSites`, `syncSites`, `sitePattern`, `onTabTools` | 3.2 kB |
+| `webmcp-consumer/tabs/background` | `withBackgroundTab` | 1.1 kB |
+| `webmcp-consumer/tabs/debug` | `debugTab` | 7.6 kB |
+| `webmcp-consumer/tabs` | all of them | 10.5 kB |
+
+The sizes do not add up when you combine approaches, because they share code: all six are 10.5 kB, not 27 kB. The file that
+goes into pages comes on top (6 kB) and is the same for every approach.
+
+- **With a bundler**, import from either place: it drops what you do not use, also from `webmcp-consumer/tabs`.
+- **Without a bundler**, import from the entry of your approach, so that Chrome loads only its code. To ship one small file
+  instead of the `dist` folder, build it once with any bundler, for example:
+
+  ```sh
+  npx rolldown node_modules/webmcp-consumer/dist/tabs/one-shot.js --minify --file extension/webmcp-tabs.js
+  ```
+
+  For several approaches, write a file that exports what you need from their entries and build that one. Separate builds
+  would each carry the shared code, and would not know about each other's sessions and listeners.
 
 ## Set up
 
@@ -62,7 +87,8 @@ gets the library (6 kB).
    `webmcp-consumer.iife.js` (approaches 1, 2, 5 and 7) and `webmcp-consumer.content.js` (approaches 3, 4 and 6). Chrome
    injects files, so they stay separate even when you use a bundler. If they are elsewhere, pass `libraryFile` or
    `contentFile`. A missing file gives `library-file-missing`.
-2. Import the functions in your service worker, side panel or popup: `import { listTabTools } from 'webmcp-consumer/tabs'`.
+2. Import the functions in your service worker, side panel or popup: `import { listTabTools } from 'webmcp-consumer/tabs'`, or
+   from the [entry of one approach](#only-what-you-use).
 3. Add the permissions from the table above.
 
 Everything returned is plain JSON, nothing here rejects because of a tab, and every problem is an issue with a hint: in

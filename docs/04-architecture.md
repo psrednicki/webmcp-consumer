@@ -37,6 +37,7 @@ webmcp-consumer/utils       optional: pure helpers (annotations, spotlighting, t
 webmcp-consumer/validate    0.2.0, optional: inputSchema validation (peer: @cfworker/json-schema — Ajv does not work in MV3)
 webmcp-consumer/extension   optional: integration diagnostics — diagnoseTab(tabId), explainChromeError(err); read-only chrome.*
 webmcp-consumer/tabs        optional: reach any tab of a Chrome extension by its id, see docs/09; uses chrome.*
+webmcp-consumer/tabs/*      the same, one approach each: one-shot, connect, watch, sites, background, debug
 webmcp-consumer/content     dist/webmcp-consumer.content.js — ready-made content script for /tabs
 webmcp-consumer/iife        dist/webmcp-consumer.iife.js — core + exposeWebMCP, sets globalThis.WebMCPConsumer;
                             for executeScript({ files }) and page.addScriptTag
@@ -236,11 +237,15 @@ watch.ts            watchTab, keepWatching — the same script, injected into si
 report.ts           onTabTools — what pages of both report, and why a watched tab has no usable page
 content.ts          the ready-made content script (its own build)
 background-tab.ts   withBackgroundTab
+entries/            one package entry per approach; index.ts is made of them
 ```
 
 - Every approach runs the same library in the page, and sessions speak `/rpc`, so tools, results and issues are the same.
 - A function that runs in the page is sent as source: no imports, no closures. It takes and returns JSON text.
 - It raises the issues of the core, `/rpc` and `/extension`, plus `library-file-missing` and `debugger-busy`.
+- Hint tables are split by who raises the issue, because a bundler keeps or drops a table as a whole. `/tabs` and the remote
+  side of `/rpc` use only `CALL_ISSUES` and `ACCESS_ISSUES` (`createCallIssue`, `callError`, `createAccessIssue`): issues
+  raised in the page arrive ready-made. `.size-limit.json` has a limit per approach, so a wrong import shows up.
 - The granted permissions are the list of enabled sites. The only thing stored is which tabs are watched, in
   `chrome.storage.session`, one key per tab so that two contexts never overwrite each other.
 

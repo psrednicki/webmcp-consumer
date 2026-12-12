@@ -95,6 +95,9 @@ This is the approach to start with. The others, for other needs:
 | run on sites you know in advance | the ready-made `webmcp-consumer.content.js` in the manifest | an install warning for those sites |
 | run tools that need a visible page, or wake a frozen tab | `debugTab()` | the `debugger` permission, its warning and a bar on screen |
 
+You pay only for what you use: each approach also has its own entry, from 1 kB to 8 kB, e.g. `webmcp-consumer/tabs/one-shot`
+(4 kB). [docs/09](docs/09-injection-approaches.md#only-what-you-use) lists them.
+
 [docs/09](docs/09-injection-approaches.md) compares them in detail, with permissions and what happens in inactive tabs, and
 [`examples/on-demand-extension`](examples/on-demand-extension/README.md) shows all of them at work.
 
