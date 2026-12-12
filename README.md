@@ -1,5 +1,10 @@
 # webmcp-consumer
 
+[![npm](https://img.shields.io/npm/v/webmcp-consumer)](https://www.npmjs.com/package/webmcp-consumer)
+[![CI](https://github.com/psrednicki/webmcp-consumer/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/psrednicki/webmcp-consumer/actions/workflows/ci.yml)
+[![core size](https://img.shields.io/bundlejs/size/webmcp-consumer?label=core%20min%2Bgzip)](https://bundlejs.com/?q=webmcp-consumer)
+[![license](https://img.shields.io/npm/l/webmcp-consumer)](LICENSE)
+
 Use the [WebMCP](https://github.com/webmachinelearning/webmcp) tools a web page already exposes: detect support,
 list the tools, follow changes, and run them with a timeout and cancellation. Every result is plain JSON, and every
 problem comes back as an issue with a code and a hint that says what to fix.
