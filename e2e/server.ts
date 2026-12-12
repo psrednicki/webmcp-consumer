@@ -2,7 +2,8 @@
  * Static server for `e2e/pages`, reachable as two origins on one port:
  * `http://localhost:PORT` (primary) and `http://127.0.0.1:PORT` (cross-origin). Both are secure contexts.
  *
- * `/example/…` serves the demo page of `examples/minimal-extension/demo`.
+ * `/example/…` serves the demo page of `examples/minimal-extension/demo`, `/on-demand/…` that of
+ * `examples/on-demand-extension/demo`.
  *
  * Per-path headers:
  * - `blocked.html` → `Permissions-Policy: tools=()`
@@ -16,7 +17,11 @@ import { extname, join, normalize, resolve } from 'node:path';
 
 const PORT: number = Number(process.env.E2E_PORT ?? 4317);
 const root = resolve(import.meta.dirname, 'pages');
-const exampleRoot = resolve(import.meta.dirname, '..', 'examples', 'minimal-extension', 'demo');
+const examples = resolve(import.meta.dirname, '..', 'examples');
+const demos: Record<string, string> = {
+  '/example': join(examples, 'minimal-extension', 'demo'),
+  '/on-demand': join(examples, 'on-demand-extension', 'demo'),
+};
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -34,9 +39,9 @@ const server = createServer(async (req, res) => {
     res.end('ok');
     return;
   }
-  const example = url.pathname.startsWith('/example/');
-  const base = example ? exampleRoot : root;
-  const relative = example ? url.pathname.slice('/example'.length) : url.pathname;
+  const prefix = Object.keys(demos).find((demo) => url.pathname.startsWith(`${demo}/`)) ?? '';
+  const base = demos[prefix] ?? root;
+  const relative = url.pathname.slice(prefix.length);
   const path = normalize(join(base, relative.endsWith('/') ? `${relative}index.html` : relative));
   if (!path.startsWith(base)) {
     res.writeHead(403).end();
