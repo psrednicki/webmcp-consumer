@@ -21,7 +21,7 @@ import { classify, message, type RpcBody } from './protocol';
 import type { Channel, RemoteWebMCPConsumer, RemoteWebMCPOptions, RpcMessage } from './types';
 
 /** Default `channelTimeoutMs`. */
-export const DEFAULT_CHANNEL_TIMEOUT_MS = 5_000;
+const DEFAULT_CHANNEL_TIMEOUT_MS = 5_000;
 
 /** Descriptors are frozen, as in the core: a client that edits one must copy it first. */
 function deepFreeze<T>(value: T): T {

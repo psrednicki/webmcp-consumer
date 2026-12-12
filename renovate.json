@@ -1,0 +1,34 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests", "schedule:weekly"],
+  "minimumReleaseAge": "3 days",
+  "semanticCommits": "enabled",
+  "packageRules": [
+    {
+      "description": "One weekly PR for small tooling updates",
+      "matchDepTypes": ["devDependencies"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "matchPackageNames": ["!typescript"],
+      "groupName": "dev dependencies"
+    },
+    {
+      "description": "One PR for GitHub Actions",
+      "matchManagers": ["github-actions"],
+      "groupName": "github actions"
+    },
+    {
+      "description": "The only runtime dependency: its types are part of our public API, so review it alone and add a changeset",
+      "matchPackageNames": ["webmcp-types"],
+      "groupName": null,
+      "schedule": ["at any time"],
+      "labels": ["webmcp-types"]
+    },
+    {
+      "description": "TypeScript majors wait for approval in the dashboard: API Extractor and TypeDoc must support them first",
+      "matchPackageNames": ["typescript"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true,
+      "labels": ["typescript-major"]
+    }
+  ]
+}

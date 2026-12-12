@@ -79,6 +79,22 @@ lefthook + commitlint, changesets, `ci.yml` with lint / types / unit / build / `
 `e2e.yml` canary cron, TypeScript compatibility check, `codeql.yml`, dependency review, Scorecard, Renovate.
 The full target list follows.
 
+**Status (2026-12-12):** the tooling is in the repo.
+
+| Tool | Where | Notes |
+|---|---|---|
+| `size-limit`, TypeScript 5.0 / 6.0 / 7.0 check, nightly beta + canary e2e | `.size-limit.json`, `pnpm test:compat`, `e2e.yml` | done earlier |
+| `knip` | `knip.json`, `pnpm check:unused` | the example extension is a separate project and is left out |
+| Coverage | `vitest.config.ts`, `pnpm test:coverage` | 90% threshold for `src/core`; measured 92% branches, 96–99% for the rest |
+| API reports | `scripts/api-report.ts`, `etc/*.api.md`, `pnpm api:check` | one report per typed subpath, read from `dist/` |
+| TypeDoc | `tsconfig.typedoc.json`, `pnpm docs:api` | built in CI, output in `site/`; **not deployed** |
+| CodeQL, dependency review, Scorecard | `.github/workflows/` | Scorecard results stay in code scanning; not published |
+| Renovate | `renovate.json` | no automerge for now; TypeScript majors need approval in the dashboard |
+
+Still open, for the owner: turn on the dependency graph (dependency review fails without it) and Dependabot alerts,
+install the Renovate app, and decide on GitHub Pages for the API docs, on publishing Scorecard results (badge) and on
+automerge for devDependencies.
+
 **Community files (root and `.github/`):**
 - `LICENSE` (MIT), `README.md` with badges (npm, CI, coverage, bundle size, license);
 - `CONTRIBUTING.md`: setup (Node ^22.18 / ^24.11 / ≥ 26, pnpm), commands, **commit rules** (the public source of truth
@@ -183,7 +199,7 @@ Order: `types.ts` → `issues.ts` → `compat.ts` → `support.ts` → `tools.ts
   including a tool that navigates.
 - `/extension`: `diagnoseTab(tabId)`, `explainChromeError(err)` per `docs/06` (tab URL first).
   ✔ Unit with a fake `chrome.*`; e2e in the example extension: missing host permission, tab opened before install, `chrome://`.
-- Deferred repo tooling from step 1b (P19).
+- Deferred repo tooling from step 1b (P19): done, see the status table there.
 
 ## Step 4b — `/utils` (in 0.1.0, P35) and `/validate` (0.2.0, P18)
 

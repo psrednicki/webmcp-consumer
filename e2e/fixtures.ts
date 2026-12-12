@@ -15,16 +15,16 @@ export type CftOptions = {
   cft: { channel: string; buildId: string; executablePath: string };
 };
 
-export const PORT: number = Number(process.env.E2E_PORT ?? 4317);
+const PORT: number = Number(process.env.E2E_PORT ?? 4317);
 /** Primary origin of the e2e pages. */
 export const ORIGIN = `http://localhost:${PORT}`;
 /** Second origin on the same server, for cross-origin tests. */
 export const OTHER_ORIGIN = `http://127.0.0.1:${PORT}`;
 
 export const ENABLE_WEBMCP = '--enable-features=WebMCP';
-export const EXTENSION_PATH: string = resolve(import.meta.dirname, 'spikes', 'extension');
+const EXTENSION_PATH: string = resolve(import.meta.dirname, 'spikes', 'extension');
 
-export type ExtensionSession = {
+type ExtensionSession = {
   context: BrowserContext;
   serviceWorker: Worker;
   extensionId: string;

@@ -14,7 +14,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 
-export const PORT: number = Number(process.env.E2E_PORT ?? 4317);
+const PORT: number = Number(process.env.E2E_PORT ?? 4317);
 const root = resolve(import.meta.dirname, 'pages');
 const exampleRoot = resolve(import.meta.dirname, '..', 'examples', 'minimal-extension', 'demo');
 

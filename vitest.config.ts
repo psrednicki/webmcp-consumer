@@ -7,6 +7,11 @@ const typesOnly = process.argv.includes('--typecheck.only');
 
 export default defineConfig({
   test: {
+    coverage: {
+      include: ['src/**'],
+      reporter: ['text'],
+      thresholds: { 'src/core/**': { statements: 90, branches: 90, functions: 90, lines: 90 } },
+    },
     projects: [
       {
         test: {

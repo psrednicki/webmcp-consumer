@@ -35,7 +35,7 @@ export const HEALTHY_MANIFEST: FakeManifest = {
 };
 
 /** The marker a loaded library exposes to the probe. */
-export const LOADED = { loaded: true, v: 1, support: { supported: true } };
+const LOADED = { loaded: true, v: 1, support: { supported: true } };
 
 type Injection = { target: unknown; world?: string; func: (...args: unknown[]) => unknown; args?: unknown[] };
 
