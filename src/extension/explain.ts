@@ -1,8 +1,8 @@
 /** `explainChromeError()`: maps `chrome.*` errors (message fragments recorded by spike S8) to issues. */
-import { createIssue, toCause } from '../core/issues';
+import { createCallIssue, toCause } from '../core/issues';
 import type { WebMCPIssue } from '../core/types';
 import { createRpcIssue } from '../rpc/issues';
-import { createExtensionIssue } from './issues';
+import { createAccessIssue } from './issues';
 import { originPattern } from './match';
 
 function messageOf(err: unknown): string {
@@ -58,10 +58,19 @@ function hostDetail(message: string): string | undefined {
  */
 export function explainChromeError(err: unknown): WebMCPIssue {
   const message = messageOf(err);
+  return /Receiving end does not exist/i.test(message)
+    ? { ...createRpcIssue('no-receiver', message), cause: toCause(err) }
+    : explainTabError(err);
+}
+
+/**
+ * {@link explainChromeError} without the errors of messaging, which `/tabs` does not get: it does not bring the hints
+ * of `/rpc` into the bundle.
+ */
+export function explainTabError(err: unknown): WebMCPIssue {
+  const message = messageOf(err);
   const extra = { message, cause: err };
 
-  if (/Receiving end does not exist/i.test(message))
-    return { ...createRpcIssue('no-receiver', message), cause: toCause(err) };
   if (
     /Cannot access a (chrome|chrome-extension|devtools|edge):\/\/ URL/i.test(message) ||
     /cannot be scripted/i.test(message) ||
@@ -69,7 +78,7 @@ export function explainChromeError(err: unknown): WebMCPIssue {
       message,
     )
   ) {
-    return createExtensionIssue('restricted-url', extra);
+    return createAccessIssue('restricted-url', extra);
   }
   if (
     /Cannot access contents of (url|the page)/i.test(message) ||
@@ -81,17 +90,20 @@ export function explainChromeError(err: unknown): WebMCPIssue {
       ? 'If the permission is there, the tab may be unloaded: check `tab.discarded`.'
       : undefined;
     const detail = hostDetail(message) ?? unloaded;
-    return createExtensionIssue('missing-host-permission', detail === undefined ? extra : { ...extra, detail });
+    return createAccessIssue('missing-host-permission', detail === undefined ? extra : { ...extra, detail });
   }
   if (/showing error page/i.test(message)) {
     const detail = 'The tab shows an error page: the site did not load. Reload the tab and try again.';
-    return createExtensionIssue('restricted-url', { ...extra, detail });
+    return createAccessIssue('restricted-url', { ...extra, detail });
   }
-  if (/Extension context invalidated/i.test(message)) return createExtensionIssue('extension-reloaded', extra);
+  if (/Extension context invalidated/i.test(message)) return createAccessIssue('extension-reloaded', extra);
   // Before `tab-closed`: the whole message is "No document with id … in tab with id …".
-  if (/No document with id/i.test(message)) return createExtensionIssue('page-changed', extra);
-  if (/No tab with (given )?id|The tab was closed/i.test(message)) return createExtensionIssue('tab-closed', extra);
-  if (/Could not load file/i.test(message)) return createExtensionIssue('library-file-missing', extra);
-  if (/Another debugger is already attached/i.test(message)) return createExtensionIssue('debugger-busy', extra);
-  return createIssue('unknown-error', { message: `Unrecognized error from a chrome.* call: ${message}`, cause: err });
+  if (/No document with id/i.test(message)) return createAccessIssue('page-changed', extra);
+  if (/No tab with (given )?id|The tab was closed/i.test(message)) return createAccessIssue('tab-closed', extra);
+  if (/Could not load file/i.test(message)) return createAccessIssue('library-file-missing', extra);
+  if (/Another debugger is already attached/i.test(message)) return createAccessIssue('debugger-busy', extra);
+  return createCallIssue('unknown-error', {
+    message: `Unrecognized error from a chrome.* call: ${message}`,
+    cause: err,
+  });
 }

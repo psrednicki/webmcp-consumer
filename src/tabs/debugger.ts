@@ -5,7 +5,7 @@
  * registered before it was enabled (spike S21).
  */
 import type { WebMCPIssue } from '../core/types';
-import { createExtensionIssue } from '../extension/issues';
+import { createAccessIssue } from '../extension/issues';
 import { createRpcIssue } from '../rpc/issues';
 import { message } from '../rpc/protocol';
 import type { RpcMessage } from '../rpc/types';
@@ -31,7 +31,7 @@ async function readLibrary(file: string): Promise<string> {
   const response = await fetch(chrome.runtime.getURL(file)).catch(() => undefined);
   if (response?.ok) return response.text();
   const message = `The extension has no file "${file}".`;
-  throw new TabProblem(createExtensionIssue('library-file-missing', { message }));
+  throw new TabProblem(createAccessIssue('library-file-missing', { message }));
 }
 
 /**

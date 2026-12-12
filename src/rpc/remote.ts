@@ -2,7 +2,7 @@
  * `createRemoteWebMCP()`: the consumer API over a channel to a page that runs {@link exposeWebMCP}.
  */
 import { DEFAULT_TIMEOUT_MS } from '../core/execute';
-import { errorResult } from '../core/issues';
+import { callError } from '../core/issues';
 import { emit, subscribe } from '../core/listeners';
 import type {
   ActivityEvent,
@@ -270,7 +270,7 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
     const cancel = (): void => {
       if (done) return;
       const id = callId;
-      settle(errorResult('cancelled'));
+      settle(callError('cancelled'));
       if (id !== undefined && !ended) send({ type: 'cancel', callId: id });
     };
     const onSignal = (): void => cancel();
@@ -311,9 +311,9 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
     if (signal?.aborted) {
       cancel();
     } else if (badInput) {
-      settle(errorResult('invalid-input', { message: badInput }));
+      settle(callError('invalid-input', { message: badInput }));
     } else if (ended) {
-      settle(ended.code === 'cancelled' ? errorResult('cancelled', { message: ended.message }) : resultOf(ended));
+      settle(ended.code === 'cancelled' ? callError('cancelled', { message: ended.message }) : resultOf(ended));
     } else {
       signal?.addEventListener('abort', onSignal, { once: true });
       // After a failed connect (`ready` resolved without a list), `start` reports the support issue.
@@ -323,7 +323,7 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
         // The timeout counts from the call (P22), also while the other side has not sent its list yet.
         if (Number.isFinite(timeoutMs)) {
           waitTimer = setTimeout(
-            () => settle(errorResult('timeout', { message: `The tool did not respond within ${timeoutMs} ms.` })),
+            () => settle(callError('timeout', { message: `The tool did not respond within ${timeoutMs} ms.` })),
             Math.max(0, timeoutMs),
           );
         }
@@ -349,14 +349,14 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
     execute,
     destroy() {
       if (ended) return;
-      ended = { ...errorResult('cancelled', { message: 'The remote instance was destroyed.' }).error };
+      ended = { ...callError('cancelled', { message: 'The remote instance was destroyed.' }).error };
       clearTimeout(timer);
       for (const off of offs) off();
       const pending = [...calls.values(), ...waiting];
       calls.clear();
       waiting.clear();
       for (const call of pending)
-        call.settle(errorResult('cancelled', { message: 'The remote instance was destroyed.' }));
+        call.settle(callError('cancelled', { message: 'The remote instance was destroyed.' }));
       send({ type: 'disconnect' });
       markReady();
       toolListeners.clear();

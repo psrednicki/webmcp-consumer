@@ -4,7 +4,7 @@
  * is kept in `chrome.storage.session`: a service worker forgets its variables when it stops.
  */
 import type { WebMCPIssue } from '../core/types';
-import { createExtensionIssue } from '../extension/issues';
+import { createAccessIssue } from '../extension/issues';
 import { matchesAny } from '../extension/match';
 import { REPORTING_KEY_NAME } from './protocol';
 import { tellTabTools } from './report';
@@ -150,7 +150,7 @@ export function keepWatching(): () => void {
     const watch = await read(removed);
     if (!watch) return;
     await Promise.all([forget(removed), write(added, watch)]);
-    await tellProblem(added, createExtensionIssue('tab-discarded'));
+    await tellProblem(added, createAccessIssue('tab-discarded'));
   };
   const onRemoved = async (tabId: number): Promise<void> => {
     if (await read(tabId)) await forget(tabId);

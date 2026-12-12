@@ -2,7 +2,7 @@
  * A session that follows a tab: one `/rpc` connection per page, and a new one whenever the tab gets a new page. How a
  * page is reached is up to the {@link Transport}, so every session behaves the same.
  */
-import { errorResult, issueResult } from '../core/issues';
+import { callError, issueResult } from '../core/issues';
 import type {
   ExecuteOptions,
   JsonObject,
@@ -12,7 +12,7 @@ import type {
   ToolsChangeEvent,
   WebMCPIssue,
 } from '../core/types';
-import { createExtensionIssue } from '../extension/issues';
+import { createAccessIssue } from '../extension/issues';
 import { createRemoteWebMCP } from '../rpc/remote';
 import type { Channel, RemoteWebMCPConsumer } from '../rpc/types';
 import { deferCall, settled } from './call';
@@ -111,7 +111,7 @@ export function followTab(
     }
     opening = false;
     if (next && !next.closed) use(next);
-    else fail(issue ?? createExtensionIssue('page-changed'));
+    else fail(issue ?? createAccessIssue('page-changed'));
     state.markReady();
     resolveOutcome();
   };
@@ -167,7 +167,7 @@ export function followTab(
   };
   const onRemoved = (id: number): void => {
     if (id !== currentTab) return;
-    endWith(createExtensionIssue('tab-closed'));
+    endWith(createAccessIssue('tab-closed'));
   };
   const endWith = (issue: WebMCPIssue): void => {
     if (ended) return;
@@ -196,15 +196,13 @@ export function followTab(
   const start = <T>(idOrName: string, input: JsonObject | JsonValue[] | undefined, timeoutMs: number): ToolCall<T> => {
     if (ended) return settled<T>(issueResult(ended));
     if (!connection) {
-      return settled<T>(
-        issueResult(state.support.supported ? createExtensionIssue('page-changed') : state.support.issue),
-      );
+      return settled<T>(issueResult(state.support.supported ? createAccessIssue('page-changed') : state.support.issue));
     }
     const { prefix, remote } = connection;
     // Tool names cannot contain ':', ids always do.
     if (!idOrName.includes(':')) return remote.execute<T>(idOrName, input, { timeoutMs });
     if (idOrName.startsWith(prefix)) return remote.execute<T>(idOrName.slice(prefix.length), input, { timeoutMs });
-    return settled<T>(errorResult('not-found', { message: `The tool "${idOrName}" belongs to a page that is gone.` }));
+    return settled<T>(callError('not-found', { message: `The tool "${idOrName}" belongs to a page that is gone.` }));
   };
 
   return state.session({
@@ -234,7 +232,7 @@ export function followTab(
     },
     destroy() {
       if (ended) return;
-      stop({ ...errorResult('cancelled', { message: 'The session was destroyed.' }).error });
+      stop({ ...callError('cancelled', { message: 'The session was destroyed.' }).error });
       state.clearListeners();
       state.tools = [];
     },

@@ -1,18 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import docs06 from '../../docs/06-errors-and-diagnostics.md?raw';
 import {
-  CORE_ISSUES,
+  CALL_ISSUES,
   type CoreIssueCode,
   createIssue,
   errorResult,
   ISSUES_DOCS,
   mapExecuteError,
   mapGetToolsError,
+  PAGE_ISSUES,
   toCause,
 } from '../../src/core/issues';
 import type { IssueCode } from '../../src/core/types';
-import { createExtensionIssue, EXTENSION_ISSUES, type ExtensionIssueCode } from '../../src/extension/issues';
+import {
+  ACCESS_ISSUES,
+  createExtensionIssue,
+  DIAGNOSIS_ISSUES,
+  type ExtensionIssueCode,
+} from '../../src/extension/issues';
 import { createRpcIssue, RPC_ISSUES, type RpcIssueCode, resultOf } from '../../src/rpc/issues';
+
+const CORE_ISSUES = { ...CALL_ISSUES, ...PAGE_ISSUES };
+const EXTENSION_ISSUES = { ...ACCESS_ISSUES, ...DIAGNOSIS_ISSUES };
 
 /** Every IssueCode with the layer whose hint table owns it. The Record type makes the list exhaustive. */
 const ALL_CODES: Record<IssueCode, 'core' | 'rpc' | 'extension'> = {

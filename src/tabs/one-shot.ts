@@ -2,7 +2,7 @@
  * One-shot: list and execute with nothing but `chrome.scripting.executeScript`. No content script, no messaging, no
  * connection to keep open.
  */
-import { errorResult, issueResult } from '../core/issues';
+import { callError, issueResult } from '../core/issues';
 import { INSTANCE_KEY_NAME } from '../core/marker';
 import type {
   JsonObject,
@@ -14,7 +14,7 @@ import type {
   WebMCPConsumer,
   WebMCPIssue,
 } from '../core/types';
-import { createExtensionIssue } from '../extension/issues';
+import { createAccessIssue } from '../extension/issues';
 import { invalidInput } from '../rpc/remote';
 import { deferCall } from './call';
 import { consumerOptions, inject, runIn, toIssue } from './tab';
@@ -140,7 +140,7 @@ export async function listTabTools(tabId: number, options: ListTabToolsOptions =
     const args: ListArgs = { marker: INSTANCE_KEY_NAME, options: consumerOptions(options), waitForTool, waitMs };
     const page = await runIn<ListArgs, PageTools>(target, listInPage, args);
     if (page) return { target, ...page };
-    issue = createExtensionIssue('page-changed', { message: 'The page navigated while its tools were being read.' });
+    issue = createAccessIssue('page-changed', { message: 'The page navigated while its tools were being read.' });
   } catch (error) {
     issue = toIssue(error);
   }
@@ -201,18 +201,18 @@ export function executeTabTool<T = unknown>(
           );
       };
       if (!page) {
-        settle(issueResult(problem ?? createExtensionIssue('page-changed')));
+        settle(issueResult(problem ?? createAccessIssue('page-changed')));
         return { result, cancel: stopInPage };
       }
       const badInput = invalidInput(input);
       if (badInput !== undefined) {
-        settle(errorResult('invalid-input', { message: badInput }));
+        settle(callError('invalid-input', { message: badInput }));
         return { result, cancel: stopInPage };
       }
       if (finite) {
         timer = setTimeout(() => {
           settle(
-            errorResult('timeout', {
+            callError('timeout', {
               message: 'The tab did not answer in time.',
               detail: 'Chrome may have frozen the tab meanwhile.',
             }),
@@ -234,7 +234,7 @@ export function executeTabTool<T = unknown>(
       return {
         result,
         cancel() {
-          settle(errorResult('cancelled'));
+          settle(callError('cancelled'));
           stopInPage();
         },
       };

@@ -3,7 +3,7 @@
  * permissions are the list of enabled sites, so there is nothing else to store or to keep in step.
  */
 import type { WebMCPIssue } from '../core/types';
-import { createExtensionIssue } from '../extension/issues';
+import { createAccessIssue } from '../extension/issues';
 import { CONTENT_FILE, missingPermission, TabProblem, toIssue } from './tab';
 import type { SiteOptions } from './types';
 
@@ -85,7 +85,7 @@ export async function syncSites(options: SiteOptions = {}): Promise<WebMCPIssue 
     );
     if (!found) {
       const message = `The extension has no file "${file}".`;
-      throw new TabProblem(createExtensionIssue('library-file-missing', { message }));
+      throw new TabProblem(createAccessIssue('library-file-missing', { message }));
     }
     // Keep `document_idle`: a script that runs earlier can hide WebMCP on pages with an origin-trial token.
     const script = { id: SCRIPT_ID, matches, js: [file], runAt: 'document_idle' as const };
@@ -130,7 +130,7 @@ export async function syncSites(options: SiteOptions = {}): Promise<WebMCPIssue 
 export async function enableSite(pattern: string, options: SiteOptions = {}): Promise<WebMCPIssue | undefined> {
   try {
     if (!(await chrome.permissions.request({ origins: [pattern] }))) {
-      return createExtensionIssue('host-permission-not-granted', { message: 'The user did not allow this site.' });
+      return createAccessIssue('host-permission-not-granted', { message: 'The user did not allow this site.' });
     }
   } catch (error) {
     return toIssue(error);

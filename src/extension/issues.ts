@@ -3,8 +3,8 @@
  * the core bundle carries only core hints (decision P16). `diagnoseTab` and `explainChromeError` also report
  * `no-receiver` and `protocol-mismatch` from the `/rpc` table and `unknown-error` from the core table.
  */
-import { ISSUES_DOCS, type IssueSpec, toCause } from '../core/issues';
-import type { IssueCode, IssueSeverity, WebMCPIssue } from '../core/types';
+import { buildIssue, type IssueExtra, type IssueSpec } from '../core/issues';
+import type { IssueCode, WebMCPIssue } from '../core/types';
 
 /** A code `/extension` raises. */
 export type ExtensionIssueCode = Extract<
@@ -27,8 +27,22 @@ export type ExtensionIssueCode = Extract<
   | 'debugger-busy'
 >;
 
-/** Hints for every code `/extension` raises. */
-export const EXTENSION_ISSUES: Readonly<Record<ExtensionIssueCode, IssueSpec>> = {
+/** A code that only `diagnoseTab()` raises. */
+type DiagnosisIssueCode = Extract<
+  ExtensionIssueCode,
+  | 'file-access-disabled'
+  | 'missing-permission'
+  | 'content-script-not-matching'
+  | 'min-chrome-version'
+  | 'library-not-loaded'
+  | 'content-script-too-early'
+>;
+
+/** A code for a tab that cannot be used: raised by `explainChromeError()` and `/tabs` too. */
+export type AccessIssueCode = Exclude<ExtensionIssueCode, DiagnosisIssueCode>;
+
+/** Hints for {@link AccessIssueCode}. Separate, so that `/tabs` does not carry the hints of `diagnoseTab()`. */
+export const ACCESS_ISSUES: Readonly<Record<AccessIssueCode, IssueSpec>> = {
   'missing-host-permission': {
     severity: 'error',
     message: 'The extension has no host permission for this tab.',
@@ -41,51 +55,12 @@ export const EXTENSION_ISSUES: Readonly<Record<ExtensionIssueCode, IssueSpec>> =
       'Extensions cannot access this page (`chrome://` and other browser pages, other extensions, the Chrome Web ' +
       'Store, `view-source:`, the PDF viewer). Use a regular web page.',
   },
-  'file-access-disabled': {
-    severity: 'error',
-    message: 'The extension may not access `file://` URLs.',
-    hint: "Enable 'Allow access to file URLs' in the extension details (`chrome://extensions`).",
-  },
-  'missing-permission': {
-    severity: 'warning',
-    message: 'The manifest does not request the `scripting` permission.',
-    hint:
-      'Add to manifest: `"permissions": ["scripting"]` (needed for programmatic injection and for the ' +
-      '`diagnoseTab()` probe).',
-  },
-  'content-script-not-matching': {
-    severity: 'warning',
-    message: 'No `content_scripts` entry of the manifest matches this URL.',
-    hint:
-      'Add the URL to `content_scripts[].matches` (and check `exclude_matches`), or inject the library with ' +
-      '`chrome.scripting.executeScript`.',
-  },
-  'min-chrome-version': {
-    severity: 'warning',
-    message: 'The manifest allows Chrome versions without WebMCP.',
-    hint: 'Add to manifest: `"minimum_chrome_version": "157"` (WebMCP needs Chrome ≥ 157).',
-  },
   'host-permission-not-granted': {
     severity: 'error',
     message: 'The host permission for this tab is not granted.',
     hint:
       'The permission is optional and the user has not granted it. Call `chrome.permissions.request` in response ' +
       'to a user gesture.',
-  },
-  'library-not-loaded': {
-    severity: 'error',
-    message: 'The library is not running in this tab.',
-    hint:
-      'The content script is not running in this tab, or it has not called `createWebMCP()`. Tabs opened before ' +
-      'installation need a reload or manual injection.',
-  },
-  'content-script-too-early': {
-    severity: 'error',
-    message: 'The page has WebMCP, but a content script that ran too early hid it from the extension.',
-    hint:
-      "A content script of this extension ran before Chrome read the page's origin-trial token. If any of them touches " +
-      '`document` that early, WebMCP stays hidden from the whole extension until the page reloads. Use ' +
-      '`"run_at": "document_idle"` (or `document_end`) for every content script on this page, then reload the tab.',
   },
   'extension-reloaded': {
     severity: 'error',
@@ -135,22 +110,61 @@ export const EXTENSION_ISSUES: Readonly<Record<ExtensionIssueCode, IssueSpec>> =
   },
 };
 
+/** Hints for the codes that only `diagnoseTab()` raises. */
+export const DIAGNOSIS_ISSUES: Readonly<Record<DiagnosisIssueCode, IssueSpec>> = {
+  'file-access-disabled': {
+    severity: 'error',
+    message: 'The extension may not access `file://` URLs.',
+    hint: "Enable 'Allow access to file URLs' in the extension details (`chrome://extensions`).",
+  },
+  'missing-permission': {
+    severity: 'warning',
+    message: 'The manifest does not request the `scripting` permission.',
+    hint:
+      'Add to manifest: `"permissions": ["scripting"]` (needed for programmatic injection and for the ' +
+      '`diagnoseTab()` probe).',
+  },
+  'content-script-not-matching': {
+    severity: 'warning',
+    message: 'No `content_scripts` entry of the manifest matches this URL.',
+    hint:
+      'Add the URL to `content_scripts[].matches` (and check `exclude_matches`), or inject the library with ' +
+      '`chrome.scripting.executeScript`.',
+  },
+  'min-chrome-version': {
+    severity: 'warning',
+    message: 'The manifest allows Chrome versions without WebMCP.',
+    hint: 'Add to manifest: `"minimum_chrome_version": "157"` (WebMCP needs Chrome ≥ 157).',
+  },
+  'library-not-loaded': {
+    severity: 'error',
+    message: 'The library is not running in this tab.',
+    hint:
+      'The content script is not running in this tab, or it has not called `createWebMCP()`. Tabs opened before ' +
+      'installation need a reload or manual injection.',
+  },
+  'content-script-too-early': {
+    severity: 'error',
+    message: 'The page has WebMCP, but a content script that ran too early hid it from the extension.',
+    hint:
+      "A content script of this extension ran before Chrome read the page's origin-trial token. If any of them touches " +
+      '`document` that early, WebMCP stays hidden from the whole extension until the page reloads. Use ' +
+      '`"run_at": "document_idle"` (or `document_end`) for every content script on this page, then reload the tab.',
+  },
+};
+
+/** Builds an issue about a tab that cannot be used. */
+export const createAccessIssue = (code: AccessIssueCode, extra?: IssueExtra): WebMCPIssue =>
+  buildIssue(code, ACCESS_ISSUES[code], extra);
+
 /**
- * Builds an issue from the `/extension` table. `detail` is appended to the hint (e.g. a manifest snippet);
- * `severity` overrides the table's default where a case is milder (e.g. a host reached only by a content script).
+ * Builds an issue with any `/extension` code. `detail` is appended to the hint (e.g. a manifest snippet); `severity`
+ * overrides the table's default where a case is milder (e.g. a host reached only by a content script).
  */
-export function createExtensionIssue(
-  code: ExtensionIssueCode,
-  extra: { message?: string; detail?: string; cause?: unknown; severity?: IssueSeverity } = {},
-): WebMCPIssue {
-  const spec = EXTENSION_ISSUES[code];
-  const issue: WebMCPIssue = {
+export const createExtensionIssue = (code: ExtensionIssueCode, extra?: IssueExtra): WebMCPIssue =>
+  buildIssue(
     code,
-    severity: extra.severity ?? spec.severity,
-    message: extra.message ?? spec.message,
-    hint: extra.detail === undefined ? spec.hint : `${spec.hint} ${extra.detail}`,
-    docs: ISSUES_DOCS,
-  };
-  if (extra.cause !== undefined) issue.cause = toCause(extra.cause);
-  return issue;
-}
+    (ACCESS_ISSUES as Partial<Record<ExtensionIssueCode, IssueSpec>>)[code] ??
+      DIAGNOSIS_ISSUES[code as DiagnosisIssueCode],
+    extra,
+  );

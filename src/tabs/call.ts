@@ -1,6 +1,6 @@
 /** A tool call that may have to wait before it can start. */
 import { DEFAULT_TIMEOUT_MS } from '../core/execute';
-import { errorResult } from '../core/issues';
+import { callError } from '../core/issues';
 import type { ExecuteOptions, ToolCall, ToolResult } from '../core/types';
 
 /** A call that is over before it began. */
@@ -35,7 +35,7 @@ export function deferCall<T>(
   const cancel = (): void => {
     if (done) return;
     if (running) running.cancel();
-    else settle(errorResult('cancelled'));
+    else settle(callError('cancelled'));
   };
 
   if (signal?.aborted) {
@@ -45,7 +45,7 @@ export function deferCall<T>(
   signal?.addEventListener('abort', cancel);
   if (Number.isFinite(timeoutMs)) {
     timer = setTimeout(
-      () => settle(errorResult('timeout', { message: `The tab was not ready within ${timeoutMs} ms. Nothing ran.` })),
+      () => settle(callError('timeout', { message: `The tab was not ready within ${timeoutMs} ms. Nothing ran.` })),
       Math.max(0, timeoutMs),
     );
   }

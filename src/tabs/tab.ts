@@ -1,8 +1,8 @@
 /** Shared by every approach: is there a running page in the tab, and how to put the library into it. */
-import { createIssue } from '../core/issues';
+import { createCallIssue, ISSUES_DOCS } from '../core/issues';
 import type { WebMCPIssue } from '../core/types';
-import { explainChromeError } from '../extension/explain';
-import { createExtensionIssue } from '../extension/issues';
+import { explainTabError } from '../extension/explain';
+import { createAccessIssue } from '../extension/issues';
 import type { InjectOptions, PrepareTabOptions, TabTarget } from './types';
 
 /** Default `libraryFile`. */
@@ -26,15 +26,17 @@ export class TabProblem extends Error {
 
 /** Turns anything thrown here or by `chrome.*` into an issue. */
 export function toIssue(error: unknown): WebMCPIssue {
-  return error instanceof TabProblem ? error.issue : explainChromeError(error);
+  return error instanceof TabProblem ? error.issue : explainTabError(error);
 }
 
 /** The manifest lacks a permission, so its `chrome.*` namespace does not exist. */
 export function missingPermission(permission: 'scripting' | 'debugger' | 'storage'): TabProblem {
   return new TabProblem({
-    ...createExtensionIssue('missing-permission', { severity: 'error' }),
+    code: 'missing-permission',
+    severity: 'error',
     message: `The manifest does not request the \`${permission}\` permission.`,
     hint: `Add to manifest: \`"permissions": ["${permission}"]\`, then reload the extension.`,
+    docs: ISSUES_DOCS,
   });
 }
 
@@ -70,7 +72,7 @@ export function waitForTab(
       stop();
       const message = `The tab was not ready within ${timeoutMs} ms.`;
       const hint = 'The page loads slowly or hangs. Nothing ran in it.';
-      reject(new TabProblem({ ...createIssue('timeout', { message }), hint }));
+      reject(new TabProblem({ ...createCallIssue('timeout', { message }), hint }));
     }, timeoutMs);
     chrome.tabs.onUpdated.addListener(onEvent);
     chrome.tabs.onRemoved.addListener(onEvent);
@@ -87,7 +89,7 @@ export function isLoaded(tab: chrome.tabs.Tab): boolean {
 export async function loadTab(tabId: number, load = true): Promise<chrome.tabs.Tab> {
   const tab = await chrome.tabs.get(tabId);
   if (!tab.discarded) return tab;
-  if (!load) throw new TabProblem(createExtensionIssue('tab-discarded'));
+  if (!load) throw new TabProblem(createAccessIssue('tab-discarded'));
   await chrome.tabs.reload(tabId);
   return waitForTab(tabId, isLoaded);
 }
@@ -99,7 +101,7 @@ export async function prepareTab(tabId: number, { load, wake }: PrepareTabOption
   if (tab.frozen) tab = await waitForTab(tabId, awake, THAW_MS).catch(() => tab);
   if (!tab.frozen) return;
   // Never inject here: the script would stay queued and run whenever the user opens the tab, maybe hours later.
-  if (!wake) throw new TabProblem(createExtensionIssue('tab-frozen'));
+  if (!wake) throw new TabProblem(createAccessIssue('tab-frozen'));
   const [current] = await chrome.tabs.query({ active: true, windowId: tab.windowId });
   await chrome.tabs.update(tabId, { active: true });
   try {
