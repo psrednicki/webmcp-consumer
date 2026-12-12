@@ -1,2 +1,6 @@
 allowBuilds:
   lefthook: true
+# TypeDoc 0.28 still asks for minimatch 10, which has no release without GHSA-c859-jr93-m5j4 and GHSA-g3hv-75wg-m249.
+# Remove this once TypeDoc accepts 11.0.8 or newer.
+overrides:
+  typedoc>minimatch: ^11.0.8
