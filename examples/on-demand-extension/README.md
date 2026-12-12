@@ -11,6 +11,7 @@ It uses `webmcp-consumer/tabs` and shows its approaches side by side, so you can
 | **One-shot** (start here) | `listTabTools()`, `executeTabTool()` | `sidepanel.js` |
 | **Live session** | `connectTab()` | `sidepanel.js` |
 | **Debugger** (off until you add its permission) | `debugTab()` | `sidepanel.js` |
+| **Watch**, the number on the icon | `watchTab()`, `keepWatching()`, `onTabTools()` | `sidepanel.js`, `sw.js` |
 | **Enable this site**, the number on the icon | `enableSite()`, `syncSites()`, `onTabTools()` | `sidepanel.js`, `sw.js` |
 | **Run in every tab** | `listTabTools()`, `executeTabTool()` from the service worker | `sw.js` |
 | **Run without an open tab** | `withBackgroundTab()` | `sidepanel.js` |
@@ -54,6 +55,8 @@ You need Node.js 22.18+ or 24.11+, [pnpm](https://pnpm.io/installation) and Chro
 - **Inactive tab.** Switch to another tab and run `list_todos` for Work from the panel. The result says
   `"visibility": "hidden"`: the tool ran in a tab you were not looking at.
 - **Just that tab.** Home and Trip are not in the list: a click on the icon gives access to one tab only (`activeTab`).
+- **Watch.** Click it for Work and close the panel: the icon shows the number of tools on that tab, also after a reload. No
+  question is asked and nothing stays connected.
 - **Enable this site.** Chrome asks once. Now every `localhost` tab is in the list, and the icon shows the number of
   tools on each page, also after a reload.
 - **Run in every tab.** The service worker runs `list_todos` in all of them at once.
@@ -69,6 +72,7 @@ You need Node.js 22.18+ or 24.11+, [pnpm](https://pnpm.io/installation) and Chro
 - `activeTab`: the tab where you click the icon. No warning at install.
 - `scripting`: to inject the library.
 - `sidePanel`: for the panel.
+- `storage`: to remember the watched tabs while the service worker is stopped. No warning at install.
 - `optional_host_permissions`: the sites the extension may ask for later. It has access to none of them until you
   agree. For your own extension, list only the sites you need.
 
@@ -79,7 +83,8 @@ shows only the usable ones.
 
 The extension loads the library from `extension/vendor/webmcp-consumer/`, copied from the installed package by
 `scripts/vendor.js`. With a bundler, import `webmcp-consumer/tabs` and `/utils` instead, and copy only the files that go into
-pages: `webmcp-consumer.iife.js`, and `webmcp-consumer.content.js` for enabled sites. Put them in the root of your extension
+pages: `webmcp-consumer.iife.js`, and `webmcp-consumer.content.js` for watched tabs and enabled sites. Put them in the root of your extension
 and you do not need `files.js`.
 
-Keep the three `sync` listeners in `sw.js`: Chrome removes registered scripts when an extension updates.
+Keep `keepWatching()` at the top level of `sw.js`: only listeners registered there wake the service worker. Keep the three
+`sync` listeners in `sw.js`: Chrome removes registered scripts when an extension updates.

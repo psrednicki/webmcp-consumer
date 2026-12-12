@@ -7,6 +7,6 @@
   "action": { "default_title": "Use the WebMCP tools of this tab" },
   "side_panel": { "default_path": "sidepanel.html" },
   "background": { "service_worker": "sw.js", "type": "module" },
-  "permissions": ["activeTab", "scripting", "sidePanel"],
+  "permissions": ["activeTab", "scripting", "sidePanel", "storage"],
   "optional_host_permissions": ["https://*/*", "http://localhost/*"]
 }

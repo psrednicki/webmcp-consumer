@@ -1,7 +1,13 @@
 // Service worker: opens the panel, keeps the count on the toolbar icon, and runs one-shot calls in every tab.
 // It holds no connection and no state, so Chrome may stop it at any time.
 import { files } from './files.js';
-import { executeTabTool, listTabTools, onTabTools, syncSites } from './vendor/webmcp-consumer/tabs/index.js';
+import {
+  executeTabTool,
+  keepWatching,
+  listTabTools,
+  onTabTools,
+  syncSites,
+} from './vendor/webmcp-consumer/tabs/index.js';
 
 // A click on the icon grants `activeTab` for this tab. Do not use `setPanelBehavior({ openPanelOnActionClick: true })`
 // here: it opens the panel too, but does not grant `activeTab`.
@@ -12,7 +18,9 @@ chrome.action.onClicked.addListener((tab) => {
   chrome.runtime.sendMessage({ type: 'tab-granted', tabId: tab.id }).catch(() => {});
 });
 
-// Enabled sites: their pages report their tools by themselves.
+// Watched tabs and enabled sites: their pages report their tools by themselves. Both calls belong at the top level, so
+// that Chrome wakes this worker for them. `keepWatching` starts again in every new page of a watched tab.
+keepWatching();
 onTabTools(({ target, tools }) => {
   const text = tools.length > 0 ? String(tools.length) : '';
   // The tab may be gone by now.

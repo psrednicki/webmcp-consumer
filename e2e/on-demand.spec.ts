@@ -3,6 +3,7 @@
 import type { CDPSession, Page, Worker } from '@playwright/test';
 import { expect, ORIGIN, test } from './fixtures.ts';
 import { prepareExampleExtension } from './library.ts';
+import type { TabsApi } from './on-demand.ts';
 import { demoUrl, openDemo, openPanel, tabId, withDebugger, withHostAccess } from './on-demand.ts';
 
 const activeUrl = (serviceWorker: Worker) =>
@@ -171,4 +172,31 @@ test('activeTab only: a click on the icon is enough, also after the tab goes to 
   await tool.getByRole('button', { name: 'Run' }).click();
   await expect(tool.locator('pre')).toContainText('First item of Work');
   expect(await serviceWorker.evaluate(async (id) => (await chrome.tabs.get(id)).active, work)).toBe(false);
+
+  // Watched: the icon shows the count, also after a reload, with nothing but that click.
+  const badge = () => page.evaluate((tabId) => chrome.action.getBadgeText({ tabId }), work);
+  await page.getByRole('button', { name: 'Watch', exact: true }).click();
+  await expect.poll(badge).toBe('3');
+  await demo.reload();
+  await expect.poll(badge).toBe('3');
+  // Another origin ends `activeTab`, and `onTabTools()` hears that.
+  await page.evaluate(async () => {
+    const { onTabTools } = (await import('/vendor/webmcp-consumer/tabs/index.js' as string)) as TabsApi;
+    onTabTools(({ support }) => {
+      document.title = support.supported ? 'usable' : support.issue.code;
+    });
+  });
+  await demo.goto(demoUrl('Work').replace('localhost', '127.0.0.1'));
+  await expect(page).toHaveTitle('missing-host-permission');
+  await demo.goto(demoUrl('Work'));
+  await demo.bringToFront();
+  await clickAction(cdp, extensionId, demoUrl('Work'));
+  await expect(page.locator('#status')).toHaveText('3 tools in this tab.');
+  await page.evaluate((id) => chrome.tabs.reload(id), work);
+  await expect(page).toHaveTitle('usable');
+  await expect.poll(badge).toBe('3');
+  await page.getByRole('button', { name: 'Stop watching' }).click();
+  await expect.poll(badge).toBe('');
+  await expect(page.getByRole('button', { name: 'Watch', exact: true })).toBeVisible();
+  await expect(page.locator('#problem')).toBeEmpty();
 });

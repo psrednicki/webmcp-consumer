@@ -11,6 +11,9 @@ import {
   executeTabTool,
   listTabTools,
   sitePattern,
+  unwatchTab,
+  watchedTabs,
+  watchTab,
   withBackgroundTab,
 } from './vendor/webmcp-consumer/tabs/index.js';
 import { needsConfirmation } from './vendor/webmcp-consumer/utils/index.js';
@@ -42,18 +45,28 @@ const approach = () => document.querySelector('input[name="approach"]:checked').
 async function renderTabs() {
   // Without the `tabs` permission, Chrome gives the URL only for tabs the extension may use: those where the user
   // clicked the icon (`activeTab`) and those of enabled sites.
-  const tabs = (await chrome.tabs.query({})).filter((tab) => /^https?:/.test(tab.url ?? ''));
-  $('tabs').replaceChildren(...tabs.map(tabItem));
+  const [all, watched] = await Promise.all([chrome.tabs.query({}), watchedTabs()]);
+  const tabs = all.filter((tab) => /^https?:/.test(tab.url ?? ''));
+  $('tabs').replaceChildren(...tabs.map((tab) => tabItem(tab, watched.includes(tab.id))));
   $('no-tabs').hidden = tabs.length > 0;
 }
 
-function tabItem(tab) {
+function tabItem(tab, watched) {
   const state = tab.discarded ? 'unloaded' : tab.frozen ? 'frozen' : tab.active ? 'active' : 'inactive';
   const item = el('li', { className: 'tab' }, [
     el('strong', {}, [tab.title || 'Untitled']),
     el('span', { className: 'badge' }, [state]),
     el('div', { className: 'muted' }, [tab.url]),
     button('Use this tab', () => select(tab.id)),
+    ' ',
+    // The service worker hears from a watched tab and shows the number of its tools on the icon.
+    button(watched ? 'Stop watching' : 'Watch', async () => {
+      if (watched) {
+        await unwatchTab(tab.id);
+        await chrome.action.setBadgeText({ tabId: tab.id, text: '' });
+      } else showProblem(await watchTab(tab.id, files));
+      await renderTabs();
+    }),
     ' ',
     button('Enable this site', async () => {
       // `enableSite` asks first thing: an `await` before it would lose the click.
@@ -203,7 +216,7 @@ $('background').addEventListener('submit', async (event) => {
 // ---- Enabled sites ----
 
 function showProblem(issue) {
-  $('site-problem').textContent = issue ? `${issue.message} ${issue.hint}` : '';
+  $('problem').textContent = issue ? `${issue.message} ${issue.hint}` : '';
 }
 
 async function renderSites() {

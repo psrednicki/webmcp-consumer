@@ -529,6 +529,79 @@ test('sites: the user allows one, its pages report their tools, an update keeps 
   expect(await badge(work)).toBe('');
 });
 
+test('watchTab: a tab reports to the service worker until it is unwatched', async ({ launchWithExtension }) => {
+  const { context, serviceWorker, extensionId } = await launchWithExtension({ path: await withHostAccess() });
+  const demo = await openDemo(context, 'Work');
+  await openDemo(context, 'Trip');
+  const page = await openTabsApi(context, extensionId);
+  const work = await tabId(serviceWorker, demoUrl('Work'));
+  const trip = await tabId(serviceWorker, demoUrl('Trip'));
+  // The service worker of the example shows what `onTabTools()` tells it.
+  const badge = (tabId: number) => page.evaluate((tabId) => chrome.action.getBadgeText({ tabId }), tabId);
+  const register = (name: string) =>
+    demo.evaluate((name) => {
+      document.modelContext!.registerTool({ name, description: 'Extra', execute: () => 'extra' });
+    }, name);
+  await page.evaluate(() => {
+    const log: string[] = [];
+    tabs.onTabTools(({ support, tools }) => log.push(support.supported ? `${tools.length}` : support.issue.code));
+    Object.assign(globalThis, { log });
+  });
+  const last = () => page.evaluate(() => log.at(-1));
+
+  expect(await page.evaluate((id) => tabs.watchTab(id, files), work)).toBeUndefined();
+  await expect.poll(() => badge(work)).toBe('3');
+  await register('extra1');
+  await expect.poll(() => badge(work)).toBe('4');
+
+  // A stopped worker wakes up for a change, and for the next page.
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('ServiceWorker.enable');
+  await cdp.send('ServiceWorker.stopAllWorkers');
+  await register('extra2');
+  await expect.poll(() => badge(work)).toBe('5');
+  await cdp.send('ServiceWorker.stopAllWorkers');
+  await demo.reload();
+  await expect.poll(() => badge(work)).toBe('3');
+
+  // A page it may not use: the list is gone, the reason is told, and the next page works again.
+  await demo.goto('chrome://version');
+  await expect.poll(last).toBe('restricted-url');
+  await demo.goto(demoUrl('Work'));
+  await expect.poll(() => badge(work)).toBe('3');
+  await expect.poll(last).toBe('3');
+  await demo.goto(demoUrl('Other'));
+  await demo.goBack();
+  await expect.poll(() => badge(work)).toBe('3');
+
+  // Only the watched tab reports, and nothing does after `unwatchTab()`.
+  expect(await badge(trip)).toBe('');
+  expect(await page.evaluate(() => tabs.watchedTabs())).toEqual([work]);
+  await page.evaluate((id) => tabs.unwatchTab(id), work);
+  expect(await page.evaluate(() => tabs.watchedTabs())).toEqual([]);
+  const before = await page.evaluate(() => log.length);
+  await register('extra3');
+  await demo.waitForTimeout(1500);
+  await demo.reload();
+  await demo.waitForTimeout(1500);
+  expect(await page.evaluate(() => log.length)).toBe(before);
+  expect(await badge(work)).toBe('');
+
+  // Watched again in a page that has the script already, and followed when Chrome unloads the tab.
+  await page.evaluate((id) => tabs.watchTab(id, files), work);
+  await expect.poll(() => badge(work)).toBe('3');
+  await page.evaluate((id) => tabs.unwatchTab(id), work);
+  await page.evaluate((id) => tabs.watchTab(id, files), work);
+  await expect.poll(() => page.evaluate(() => log.length)).toBeGreaterThan(before + 1);
+  const replaced = await page.evaluate(async (id) => (await chrome.tabs.discard(id))?.id, work);
+  await expect.poll(last).toBe('tab-discarded');
+  expect(await page.evaluate(() => tabs.watchedTabs())).toEqual([replaced]);
+  await page.evaluate((id) => chrome.tabs.reload(id!), replaced);
+  await expect.poll(() => badge(replaced!)).toBe('3');
+  await page.evaluate((id) => chrome.tabs.remove(id!), replaced);
+  await expect.poll(() => page.evaluate(() => tabs.watchedTabs())).toEqual([]);
+});
+
 test('withBackgroundTab runs in an inactive tab and closes it, also when the work fails', async ({
   launchWithExtension,
 }) => {

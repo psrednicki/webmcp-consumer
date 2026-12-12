@@ -28,7 +28,7 @@ export const withHostAccess = (extra: Record<string, unknown> = {}): Promise<str
 
 /** The example with the `debugger` permission, which it does not ask for by default. */
 export const withDebugger = (extra: Record<string, unknown> = {}): Promise<string> =>
-  withHostAccess({ permissions: ['activeTab', 'debugger', 'scripting', 'sidePanel'], ...extra });
+  withHostAccess({ permissions: ['activeTab', 'debugger', 'scripting', 'sidePanel', 'storage'], ...extra });
 
 /** Opens the demo page and waits for its tools. */
 export async function openDemo(context: BrowserContext, list: string): Promise<Page> {
