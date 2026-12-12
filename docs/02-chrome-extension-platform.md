@@ -64,7 +64,8 @@ Legend: ✅ confirmed in docs · 🧪 to verify with a spike · ⚠️ pitfall
 
 ## `chrome.debugger`
 - ✅ Needs only the `debugger` permission: no host permission, no `scripting` (S21). It cannot be an optional permission, and
-  Chrome shows a bar while a session is open.
+  Chrome shows a bar while a session is open, and for about 5 s after the last one closed.
+- ⚠️ When the tab goes to a protected page (`chrome://`) Chrome detaches with `target_closed`, although the tab is open.
 - ✅ One session per tab: "Another debugger is already attached to the tab with id: …" (S21).
 - ✅ `Page.createIsolatedWorld`, `Runtime.evaluate` and `Runtime.addBinding` are enough to run the library and `/rpc`.
   ⚠️ Binding calls made in `pagehide` never arrive, so watch `Page.frameNavigated`.

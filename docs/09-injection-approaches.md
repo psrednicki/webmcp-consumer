@@ -39,6 +39,19 @@ instance per page.
 | A hidden page's timers | slow | slow | slow | slow | slow | full speed |
 | Code runs in pages nobody asked about | no | no | only on enabled sites | no | on every match | no |
 
+Measured in hidden tabs, Chrome 159, medians on one Windows PC:
+
+| | One-shot | Live session | Debugger |
+|---|---|---|---|
+| First list in a page | 760 ms | 760 ms | 110 ms |
+| Every later list or call | 1 ms | 1 ms | 1 ms |
+| Tools are back after a reload | list again | 690 ms | 125 ms |
+| A page tool with ten 30 ms timers in a row | over 5 s, timed out | over 5 s, timed out | 310 ms |
+| A page tool that waits for ten animation frames | never ends, timed out | never ends, timed out | 80 ms |
+
+The first list is slow only because Chrome slows down timers in hidden tabs. Listing and calling a tool in 20 hidden tabs
+at once took 1.1 s, and `withBackgroundTab()` about 1 s from opening the tab to closing it.
+
 Sizes, minified and gzipped: `/tabs` with only approach 1 is about 6 kB in your extension, all of it about 11 kB. A page
 gets the library (6 kB).
 
@@ -183,7 +196,7 @@ const session = debugTab(tabId);
 try {
   const result = await session.execute('render_chart').result;
 } finally {
-  session.destroy(); // the bar goes away
+  session.destroy(); // Chrome hides the bar a few seconds later
 }
 ```
 
