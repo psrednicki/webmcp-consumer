@@ -9,5 +9,14 @@
   },
   { "name": "/utils", "path": "dist/utils/index.js", "gzip": true, "limit": "2 kB" },
   { "name": "/extension", "path": "dist/extension/index.js", "gzip": true, "limit": "6 kB" },
+  { "name": "/tabs", "path": "dist/tabs/index.js", "gzip": true, "limit": "11.5 kB" },
+  {
+    "name": "/tabs (one-shot only)",
+    "path": "dist/tabs/index.js",
+    "import": "{ listTabTools, executeTabTool }",
+    "gzip": true,
+    "limit": "6.5 kB"
+  },
+  { "name": "Content script", "path": "dist/webmcp-consumer.content.js", "gzip": true, "limit": "6.5 kB" },
   { "name": "IIFE (core + exposeWebMCP)", "path": "dist/webmcp-consumer.iife.js", "gzip": true, "limit": "6.5 kB" }
 ]

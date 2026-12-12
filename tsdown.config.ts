@@ -7,6 +7,7 @@ export default defineConfig([
       'rpc/index': 'src/rpc/index.ts',
       'utils/index': 'src/utils/index.ts',
       'extension/index': 'src/extension/index.ts',
+      'tabs/index': 'src/tabs/index.ts',
     },
     format: 'esm',
     platform: 'browser',
@@ -21,5 +22,15 @@ export default defineConfig([
     target: 'es2022',
     dts: false,
     clean: false,
+  },
+  {
+    // The ready-made content script of `/tabs`.
+    entry: { 'webmcp-consumer.content': 'src/tabs/content.ts' },
+    format: 'iife',
+    platform: 'browser',
+    target: 'es2022',
+    dts: false,
+    clean: false,
+    outputOptions: { entryFileNames: '[name].js' },
   },
 ]);

@@ -16,5 +16,5 @@
     "skipLibCheck": false
   },
   "include": ["src", "test"],
-  "exclude": ["src/extension", "test/**/extension*", "test/compat"]
+  "exclude": ["src/extension", "src/tabs", "test/**/extension*", "test/**/tabs*", "test/compat"]
 }

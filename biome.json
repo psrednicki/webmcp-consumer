@@ -55,8 +55,17 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["../rpc", "../rpc/**", "../extension", "../extension/**", "../utils", "../utils/**"],
-                    "message": "The core must not import /rpc, /extension or /utils: it would ship their hints and code in the core bundle (P16)."
+                    "group": [
+                      "../rpc",
+                      "../rpc/**",
+                      "../extension",
+                      "../extension/**",
+                      "../utils",
+                      "../utils/**",
+                      "../tabs",
+                      "../tabs/**"
+                    ],
+                    "message": "The core must not import /rpc, /extension, /tabs or /utils: it would ship their hints and code in the core bundle (P16)."
                   }
                 ]
               }

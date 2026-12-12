@@ -24,7 +24,7 @@ import type { Channel, RemoteWebMCPConsumer, RemoteWebMCPOptions, RpcMessage } f
 const DEFAULT_CHANNEL_TIMEOUT_MS = 5_000;
 
 /** Descriptors are frozen, as in the core: a client that edits one must copy it first. */
-function deepFreeze<T>(value: T): T {
+export function deepFreeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
     Object.freeze(value);
     for (const child of Object.values(value)) deepFreeze(child);
@@ -36,7 +36,7 @@ function deepFreeze<T>(value: T): T {
  * Why an input cannot cross the channel, if it cannot. Checked here, so that a bad input fails only its own call
  * (as in the core) and is not taken for a closed channel when `send` throws.
  */
-function invalidInput(input: unknown): string | undefined {
+export function invalidInput(input: unknown): string | undefined {
   if (input === undefined) return undefined;
   if (typeof input !== 'object' || input === null) {
     return `The input must be a JSON object or array, not ${input === null ? 'null' : typeof input}.`;

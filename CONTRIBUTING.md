@@ -64,7 +64,7 @@ We use [Conventional Commits](https://www.conventionalcommits.org/), enforced by
 
 - Format: `type(scope): subject`
 - Types: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`.
-- Scopes (optional): `core`, `rpc`, `utils`, `validate`, `extension`, `e2e`, `examples`, `deps`, `repo`.
+- Scopes (optional): `core`, `rpc`, `utils`, `validate`, `extension`, `tabs`, `e2e`, `examples`, `deps`, `repo`.
 - Subject: imperative mood, lowercase, no trailing period, at most 50 characters (hard limit 72).
 - Say *what* changes, not how: `feat(core): detect missing webmcp api`, not `update files`.
 - Add a body only when the *why* is not obvious; wrap it at 72 characters, after a blank line.
@@ -94,7 +94,7 @@ While the package is on `0.x`, breaking changes are minor bumps. Releases are cu
 
 ## Public API reports
 
-`etc/` holds one API Extractor report per subpath (`core`, `rpc`, `utils`, `extension`). CI fails when the built types
+`etc/` holds one API Extractor report per subpath (`core`, `rpc`, `utils`, `extension`, `tabs`). CI fails when the built types
 no longer match them. If you change the public API on purpose, run `pnpm build` and `pnpm api:update` and commit the
 changed report, so the API change is visible in the PR.
 
