@@ -91,9 +91,9 @@ The full target list follows.
 | CodeQL, dependency review, Scorecard | `.github/workflows/` | Scorecard results stay in code scanning; not published |
 | Renovate | `renovate.json` | no automerge for now; TypeScript majors need approval in the dashboard |
 
-Still open, for the owner: turn on the dependency graph (dependency review fails without it) and Dependabot alerts,
-install the Renovate app, and decide on GitHub Pages for the API docs, on publishing Scorecard results (badge) and on
-automerge for devDependencies.
+The dependency graph (dependency review fails without it), Dependabot alerts and private vulnerability reporting are on.
+Still open, for the owner: install the Renovate app, and decide on GitHub Pages for the API docs, on publishing
+Scorecard results (badge) and on automerge for devDependencies.
 
 **Community files (root and `.github/`):**
 - `LICENSE` (MIT), `README.md` with badges (npm, CI, coverage, bundle size, license);
