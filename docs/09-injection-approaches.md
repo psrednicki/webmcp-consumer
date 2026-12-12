@@ -13,31 +13,32 @@ tools, unless Chrome has frozen it ([below](#inactive-tabs)).
 |---|---|---|
 | run one tool or read the list now; an agent loop in the service worker; a context menu item; many tabs | [1. One-shot](#1-one-shot): `listTabTools()`, `executeTabTool()` | nothing |
 | show a list that updates by itself, follow a tab through reloads | [2. Live session](#2-live-session): `connectTab()` | a Port per tab |
-| know about tools without any click: a badge, "this site has tools" | [3. Enabled sites](#3-enabled-sites): `enableSite()`, `onTabTools()` | nothing |
-| use a page that is not open | [4. Background tab](#4-background-tab): `withBackgroundTab()` | a tab, for a moment |
-| run on a few sites known in advance | [5. Static content script](#5-static-content-script): the ready-made file in the manifest | up to you |
-| run tools that only work in a visible page, or wake a frozen tab without showing it | [6. Debugger](#6-debugger): `debugTab()` | a debugging session |
+| keep the list of some tabs current in a service worker: a badge, an agent that works while the panel is closed | [3. Watched tab](#3-watched-tab): `watchTab()`, `keepWatching()` | nothing |
+| know about tools without any click: a badge, "this site has tools" | [4. Enabled sites](#4-enabled-sites): `enableSite()`, `onTabTools()` | nothing |
+| use a page that is not open | [5. Background tab](#5-background-tab): `withBackgroundTab()` | a tab, for a moment |
+| run on a few sites known in advance | [6. Static content script](#6-static-content-script): the ready-made file in the manifest | up to you |
+| run tools that only work in a visible page, or wake a frozen tab without showing it | [7. Debugger](#7-debugger): `debugTab()` | a debugging session |
 
 **Not sure? Start with approach 1 and `activeTab`.** It has the fewest parts and no install warning. Add approach 2 when
-you build a UI that stays open, approach 3 when users ask for "always on this site", and approach 4 when a task names a
-URL. Take approach 6 only when the others cannot do the job. Approaches 1 to 5 combine freely: they share one library
-instance per page.
+you build a UI that stays open, approach 3 when the service worker has to keep up with a tab, approach 4 when users ask
+for "always on this site", and approach 5 when a task names a URL. Take approach 7 only when the others cannot do the
+job. Approaches 1 to 6 combine freely: they share one library instance per page.
 
 ## Trade-offs
 
-| | 1. One-shot | 2. Live session | 3. Enabled sites | 4. Background tab | 5. Static | 6. Debugger |
-|---|---|---|---|---|---|---|
-| Permission | `scripting` | `scripting` | `scripting` | `scripting` | none | `debugger` |
-| Access to the page | `activeTab` or host | `activeTab` or host | optional host, asked per site | host | `matches` | none needed |
-| Warning at install | none with `activeTab` | none with `activeTab` | none | for the hosts | for the hosts | strong, for all sites |
-| The user sees | nothing | nothing | one question per site | a tab that comes and goes | nothing | a bar for as long as it runs |
-| Runs from a service worker | yes | no: a stopped worker closes its Ports | yes | yes | yes | for short work |
-| The list updates by itself | no, list again | yes | yes | no | yes | yes |
-| After a navigation | the next call just works | connects again | runs on every load | does not apply | runs on every load | connects again |
-| Tabs opened before the install | yes | yes | yes | does not apply | after a reload | yes |
-| Several users of one tab | yes | yes | yes | yes | yes | no, one debugger |
-| A hidden page's timers | slow | slow | slow | slow | slow | full speed |
-| Code runs in pages nobody asked about | no | no | only on enabled sites | no | on every match | no |
+| | 1. One-shot | 2. Live session | 3. Watched tab | 4. Enabled sites | 5. Background tab | 6. Static | 7. Debugger |
+|---|---|---|---|---|---|---|---|
+| Permission | `scripting` | `scripting` | `scripting`, `storage` | `scripting` | `scripting` | none | `debugger` |
+| Access to the page | `activeTab` or host | `activeTab` or host | `activeTab` or host | optional host, asked per site | host | `matches` | none needed |
+| Warning at install | none with `activeTab` | none with `activeTab` | none with `activeTab` | none | for the hosts | for the hosts | strong, for all sites |
+| The user sees | nothing | nothing | nothing | one question per site | a tab that comes and goes | nothing | a bar for as long as it runs |
+| Runs from a service worker | yes | no: a stopped worker closes its Ports | yes | yes | yes | yes | for short work |
+| The list updates by itself | no, list again | yes | yes | yes | no | yes | yes |
+| After a navigation | the next call just works | connects again | injects again | runs on every load | does not apply | runs on every load | connects again |
+| Tabs opened before the install | yes | yes | yes | yes | does not apply | after a reload | yes |
+| Several users of one tab | yes | yes | yes | yes | yes | yes | no, one debugger |
+| A hidden page's timers | slow | slow | slow | slow | slow | slow | full speed |
+| Code runs in pages nobody asked about | no | no | no | only on enabled sites | no | on every match | no |
 
 Measured in hidden tabs, Chrome 159, medians on one Windows PC:
 
@@ -52,13 +53,13 @@ Measured in hidden tabs, Chrome 159, medians on one Windows PC:
 The first list is slow only because Chrome slows down timers in hidden tabs. Listing and calling a tool in 20 hidden tabs
 at once took 1.1 s, and `withBackgroundTab()` about 1 s from opening the tab to closing it.
 
-Sizes, minified and gzipped: `/tabs` with only approach 1 is about 6 kB in your extension, all of it about 11 kB. A page
+Sizes, minified and gzipped: `/tabs` with only approach 1 is about 6 kB in your extension, all of it about 12 kB. A page
 gets the library (6 kB).
 
 ## Set up
 
 1. Copy the files that go into pages from `node_modules/webmcp-consumer/dist/` into the root of your extension:
-   `webmcp-consumer.iife.js` (approaches 1, 2, 4 and 6) and `webmcp-consumer.content.js` (approaches 3 and 5). Chrome
+   `webmcp-consumer.iife.js` (approaches 1, 2, 5 and 7) and `webmcp-consumer.content.js` (approaches 3, 4 and 6). Chrome
    injects files, so they stay separate even when you use a bundler. If they are elsewhere, pass `libraryFile` or
    `contentFile`. A missing file gives `library-file-missing`.
 2. Import the functions in your service worker, side panel or popup: `import { listTabTools } from 'webmcp-consumer/tabs'`.
@@ -118,9 +119,47 @@ session.onPageChange(render);
   does not prevent that.
 - It connects again after a reload, a navigation or a return from the back/forward cache. With `activeTab`, that works
   until the tab goes to another origin. A call made while the page loads waits for it.
-- `inject: false` connects to a page where approach 3 or 5 already runs. It needs no `scripting` permission.
+- `inject: false` connects to a page where approach 3, 4 or 6 already runs. It needs no `scripting` permission.
 
-## 3. Enabled sites
+## 3. Watched tab
+
+Injects a script on demand that stays in the page and sends the tool list to your extension, now and after every change.
+No content script in the manifest, no question to the user, and no open connection: each message wakes the service worker.
+
+```js
+// service worker, at the top level
+import { keepWatching, onTabTools, unwatchTab, watchTab } from 'webmcp-consumer/tabs';
+
+keepWatching();
+onTabTools(({ target, support, tools }) => {
+  if (!support.supported) console.warn(support.issue.hint);
+  const text = tools.length ? String(tools.length) : '';
+  chrome.action.setBadgeText({ tabId: target.tabId, text }).catch(() => {});
+});
+
+chrome.action.onClicked.addListener(async ({ id }) => {
+  const issue = await watchTab(id); // later: unwatchTab(id)
+  if (issue) console.warn(issue.hint);
+});
+```
+
+- **The script is gone after every navigation, so do not skip `keepWatching()`.** It injects the script again in each new
+  page, follows a tab that gets a new id, and forgets closed tabs. Only listeners registered at the top level wake a
+  stopped worker.
+- `onTabTools()` hears about a page that cannot be watched too: `support` says why (`restricted-url`, or
+  `missing-host-permission` when `activeTab` ended because the tab went to another origin) and `tools` is empty. The tab
+  stays watched, and its next page is tried again. After `activeTab` ended, call `watchTab()` again when the user clicks.
+- The watched tabs are in `chrome.storage.session` (`watchedTabs()`), because a worker forgets its variables when it stops.
+  They are gone when the browser restarts or your extension updates.
+- To run a tool, pass the `target` of the event to `executeTabTool()`.
+
+| Compared with | Difference |
+|---|---|
+| 1. One-shot | the list stays current; a script stays in the page until it navigates |
+| 2. Live session | works from a service worker; calls go through `executeTabTool()` instead of a session |
+| 4. Enabled sites | single tabs instead of sites; nothing to ask, but it ends with the tab |
+
+## 4. Enabled sites
 
 Asks for one site at run time, then runs the ready-made content script on it: now, and on every load. Its pages report
 their tools, which also wakes the service worker.
@@ -155,7 +194,7 @@ chrome.permissions.onRemoved.addListener(sync);
   user changes access in Chrome's settings.
 - The manifest needs `optional_host_permissions` that cover the sites. List only what you need.
 
-## 4. Background tab
+## 5. Background tab
 
 Opens the URL in an inactive tab, runs your function and closes the tab, also when the function fails.
 
@@ -173,7 +212,7 @@ const result = await withBackgroundTab('https://shop.example/cart', async (tabId
 - The page has the user's cookies, so its tools act as the user, who does not see it. Ask before you run anything that is
   not read-only.
 
-## 5. Static content script
+## 6. Static content script
 
 The simplest choice when you know the sites, and the only one that needs no `scripting` permission. The ready-made
 content script serves `connectTab(tabId, { inject: false })` and reports to `onTabTools()`:
@@ -185,7 +224,7 @@ content script serves `connectTab(tabId, { inject: false })` and reports to `onT
 It does not run in tabs that were open before the install. To run your own code in the page, use the
 [README recipe](../README.md#static-content-script) instead.
 
-## 6. Debugger
+## 7. Debugger
 
 `debugTab()` returns the same kind of session as `connectTab()`, over `chrome.debugger`.
 
@@ -232,14 +271,14 @@ when the page has WebMCP but your isolated world does not (`content-script-too-e
 ## After your extension updates
 
 Pages that were open keep the old scripts, which can no longer reach your extension. New injections get a fresh, empty
-isolated world. Approaches 1, 2, 4 and 6 inject again every time, so they just work. Approach 3 works again after
-`syncSites()`, approach 5 after the page reloads.
+isolated world. Approaches 1, 2, 5 and 7 inject again every time, so they just work. Approach 3 starts again with the
+next `watchTab()`, approach 4 works again after `syncSites()`, approach 6 after the page reloads.
 
 ## Considered and left out
 
 | Idea | Why not |
 |---|---|
-| Load the site in an iframe of an offscreen document or the side panel | Most sites forbid framing. Getting around it means removing their security headers, and cookies of a third-party frame are restricted. Use approach 4. |
+| Load the site in an iframe of an offscreen document or the side panel | Most sites forbid framing. Getting around it means removing their security headers, and cookies of a third-party frame are restricted. Use approach 5. |
 | `chrome.userScripts` | For code the user writes. It needs an extra switch in Chrome's settings and gives nothing that `scripting` lacks here. |
 | The DevTools protocol's own `WebMCP` domain | Experimental. Through `chrome.debugger` it drops `null` properties of the input and misses tools of iframes that registered before it was enabled (spike S21). `debugTab()` runs this library over the stable domains instead. |
 | Click or activate every tab | Not needed: see [Inactive tabs](#inactive-tabs). |

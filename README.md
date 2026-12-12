@@ -89,6 +89,7 @@ This is the approach to start with. The others, for other needs:
 |---|---|---|
 | run one tool or read the list now; go through many tabs | `listTabTools()`, `executeTabTool()` | no updates: list again |
 | keep a panel in sync with a tab, through reloads | `connectTab()` | needs a page of yours that stays open |
+| keep a service worker up to date about some tabs: a badge, an agent | `watchTab()`, `keepWatching()`, `onTabTools()` | `storage` permission; ends when the tab closes |
 | know about tools without a click; "always on this site" | `enableSite()`, `onTabTools()` | the user allows each site |
 | use a page that is not open | `withBackgroundTab()` | a host permission; a tab opens and closes |
 | run on sites you know in advance | the ready-made `webmcp-consumer.content.js` in the manifest | an install warning for those sites |

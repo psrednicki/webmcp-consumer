@@ -231,7 +231,9 @@ one-shot.ts         listTabTools, executeTabTool — executeScript calls; result
 follow.ts           one session for connectTab and debugTab: follows reloads, new tab ids and closing
 ├─ session.ts       transport of connectTab: executeScript + a Port
 └─ debugger.ts      transport of debugTab: an isolated world, Runtime.evaluate + a binding
-sites.ts            enableSite, syncSites, onTabTools — registered content scripts
+sites.ts            enableSite, syncSites — registered content scripts
+watch.ts            watchTab, keepWatching — the same script, injected into single tabs again after every navigation
+report.ts           onTabTools — what pages of both report, and why a watched tab has no usable page
 content.ts          the ready-made content script (its own build)
 background-tab.ts   withBackgroundTab
 ```
@@ -239,7 +241,8 @@ background-tab.ts   withBackgroundTab
 - Every approach runs the same library in the page, and sessions speak `/rpc`, so tools, results and issues are the same.
 - A function that runs in the page is sent as source: no imports, no closures. It takes and returns JSON text.
 - It raises the issues of the core, `/rpc` and `/extension`, plus `library-file-missing` and `debugger-busy`.
-- It has no state of its own and no storage: the granted permissions are the list of enabled sites.
+- The granted permissions are the list of enabled sites. The only thing stored is which tabs are watched, in
+  `chrome.storage.session`, one key per tab so that two contexts never overwrite each other.
 
 ## `/utils` — pure functions (in the first release, P35)
 
