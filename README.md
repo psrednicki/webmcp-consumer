@@ -4,15 +4,16 @@ Use the [WebMCP](https://github.com/webmachinelearning/webmcp) tools a web page 
 list the tools, follow changes, and run them with a timeout and cancellation. Every result is plain JSON, and every
 problem comes back as an issue with a code and a hint that says what to fix.
 
-Made for browser-extension authors. You inject the library into the page however you like; the manifest,
-permissions, messaging, UI and the model loop stay yours.
+Made for browser-extension authors. Inject the library into the page however you like, or let `/tabs` do it; the manifest,
+UI and the model loop stay yours.
 
 - Never registers tools: it only reads and runs the ones the page exposes.
 - No UI, no framework, no runtime dependencies in the core.
 - The core never touches `chrome.*`: it runs in a content script, the page itself, an iframe or Playwright.
-- Optional subpaths: `webmcp-consumer/rpc` (use the tools from a side panel or service worker over a channel you
-  provide), `webmcp-consumer/extension` (read-only diagnostics for your manifest and the tab) and
-  `webmcp-consumer/utils` (tool definitions for model APIs, confirmation rule, safe result text).
+- Optional subpaths: `webmcp-consumer/tabs` (for Chrome extensions: list and run the tools of any tab by its id, also an
+  inactive one), `webmcp-consumer/rpc` (use the tools over a channel you provide), `webmcp-consumer/extension` (read-only
+  diagnostics for your manifest and the tab) and `webmcp-consumer/utils` (tool definitions for model APIs, confirmation
+  rule, safe result text).
 
 > **Status:** 0.x, not yet published to npm. WebMCP is still experimental in Chrome, and the API can change until it
 > ships without a flag or origin trial.
@@ -65,6 +66,37 @@ else console.warn(outcome.error.code, outcome.error.hint);
 
 ## Integration recipes
 
+For a Chrome extension, start with [`webmcp-consumer/tabs`](#any-tab-by-its-id-tabs): it injects the library, talks to it
+and handles inactive tabs for you. The other recipes show the parts, for when you want your own injection or messaging, or
+do not build an extension.
+
+### Any tab, by its id (`/tabs`)
+
+Copy `node_modules/webmcp-consumer/dist/webmcp-consumer.iife.js` into the root of your extension and request `scripting` and
+`activeTab`. Then, in the service worker or side panel:
+
+```js
+import { executeTabTool, listTabTools } from 'webmcp-consumer/tabs';
+
+const { target, support, tools } = await listTabTools(tabId); // active or not, also a tab opened before the install
+if (!support.supported) console.warn(support.issue.hint);
+const outcome = await executeTabTool(target, 'search', { query: 'shoes' }).result;
+```
+
+This is the approach to start with. The others, for other needs:
+
+| You want to… | Use | Trade-off |
+|---|---|---|
+| run one tool or read the list now; go through many tabs | `listTabTools()`, `executeTabTool()` | no updates: list again |
+| keep a panel in sync with a tab, through reloads | `connectTab()` | needs a page of yours that stays open |
+| know about tools without a click; "always on this site" | `enableSite()`, `onTabTools()` | the user allows each site |
+| use a page that is not open | `withBackgroundTab()` | a host permission; a tab opens and closes |
+| run on sites you know in advance | the ready-made `webmcp-consumer.content.js` in the manifest | an install warning for those sites |
+| run tools that need a visible page, or wake a frozen tab | `debugTab()` | the `debugger` permission, its warning and a bar on screen |
+
+[docs/09](docs/09-injection-approaches.md) compares them in detail, with permissions and what happens in inactive tabs, and
+[`examples/on-demand-extension`](examples/on-demand-extension/README.md) shows all of them at work.
+
 ### Static content script
 
 Load the IIFE build (global `WebMCPConsumer`) before your script, and create the instance when the page loads:
@@ -101,7 +133,8 @@ reports it as `content-script-too-early`.
 
 ### On demand with `chrome.scripting.executeScript`
 
-Needs `"permissions": ["scripting"]` and host access (`host_permissions` or `activeTab`):
+Needs `"permissions": ["scripting"]` and host access (`host_permissions` or `activeTab`). The tab does not have to be
+active:
 
 ```js
 await chrome.scripting.executeScript({ target: { tabId }, files: ['webmcp-consumer.iife.js'] });
@@ -118,6 +151,11 @@ const [{ result }] = await chrome.scripting.executeScript({
 Injecting twice is safe: a second `createWebMCP()` in the same frame returns the existing instance and reports
 `multiple-instances`.
 
+`result` is `null` when the page navigated before the function was done. Check `tab.frozen` and `tab.discarded` before you
+inject into an inactive tab: in a frozen one the call stays pending and runs later, when the user opens the tab. Chrome
+also drops object properties that are `null` from `args`: pass JSON text. [`/tabs`](#any-tab-by-its-id-tabs) handles all
+of this.
+
 ### Registered at runtime with `chrome.scripting.registerContentScripts`
 
 ```js
@@ -127,7 +165,8 @@ await chrome.scripting.registerContentScripts([
 ```
 
 Content scripts, static or registered, do not run in tabs that were already open: those need a reload or
-`executeScript`. `diagnoseTab()` reports this as `library-not-loaded`.
+`executeScript`. `diagnoseTab()` reports this as `library-not-loaded`. Chrome removes registered scripts when your extension
+updates: register them again on `chrome.runtime.onInstalled`.
 
 ### Frames: `scope: 'all'` or `scope: 'local'`
 
@@ -279,11 +318,14 @@ async function ask(question) {
   `spotlight` returns the marked `text` for the tool result and an `instruction` for the system prompt. It lowers the
   risk of prompt injection; it does not remove it.
 
-## Example
+## Examples
 
 [`examples/minimal-extension`](examples/minimal-extension/README.md): a content script with `createWebMCP()` and
 `exposeWebMCP()`, and a side panel that lists the tools, runs them and calls `diagnoseTab()`. Its README gets it
 running in a few minutes.
+
+[`examples/on-demand-extension`](examples/on-demand-extension/README.md): no content script in the manifest. Uses `/tabs` to
+run tools in any tab by its id, also inactive ones, with every approach side by side.
 
 ## Issue codes
 
@@ -327,6 +369,11 @@ Every issue is `{ code, severity, message, hint, docs?, cause? }`. The full cata
 | `content-script-too-early` | `/extension` | The page has WebMCP, but a content script at `document_start` hid it from the extension. |
 | `extension-reloaded` | `/extension` | The extension was reloaded; refresh the tab. |
 | `tab-closed` | `/extension` | The tab is gone. |
+| `tab-discarded` | `/extension` | Chrome unloaded the tab. Reload it first. |
+| `tab-frozen` | `/extension` | Chrome froze the background tab. Nothing runs until it wakes up. |
+| `page-changed` | `/extension` | The document you target was replaced by a navigation. |
+| `library-file-missing` | `/tabs` | The file to inject is not in your extension. |
+| `debugger-busy` | `/tabs` | The tab already has a `chrome.debugger` session. |
 
 ## FAQ
 
@@ -362,6 +409,7 @@ page). Over `/rpc`, the port closes too.
 | [docs/06-errors-and-diagnostics.md](docs/06-errors-and-diagnostics.md) | Issue catalog with hints, `diagnoseTab`, `explainChromeError` |
 | [docs/07-types.md](docs/07-types.md) | Public types and how they relate to `webmcp-types` |
 | [docs/08-implementation-plan.md](docs/08-implementation-plan.md) | Implementation plan |
+| [docs/09-injection-approaches.md](docs/09-injection-approaches.md) | Choose how to reach a tab: the approaches of `/tabs`, their trade-offs and permissions |
 
 ## Contributing
 

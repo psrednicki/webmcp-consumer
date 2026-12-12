@@ -1,16 +1,16 @@
 # 04 — Architecture
 
-## Scope (decided 2026-12-10)
+## Scope (decided 2026-12-10, extended by P39)
 
-The library **only handles WebMCP on the page**. The client is an extension author (or any other agent author)
+The core **only handles WebMCP on the page**. The optional `/tabs` also brings it into the tabs of a Chrome extension. The client is an extension author (or any other agent author)
 who decides everything extension-related.
 
 | The library does | The client (extension author) does |
 |---|---|
 | detect WebMCP support and the reason when missing | manifest, permissions, `activeTab` / host permissions |
-| read tools and serialize them to plain objects | inject the script (content script, `executeScript`, `registerContentScripts`) |
-| track changes (`toolchange`, debounce, diff) | messaging with side panel / background (ports, messages) |
-| execute a tool with timeout and cancellation | multi-tab state, service worker, storage |
+| read tools and serialize them to plain objects | inject the script and pass messages, or call `/tabs`, which does both |
+| track changes (`toolchange`, debounce, diff) | choose the tabs, keep their state |
+| execute a tool with timeout and cancellation | service worker, storage |
 | normalize results, navigations and errors | UI, confirmations, LLM loop |
 | compat across Chrome versions | choice of framework |
 | pure helpers: annotations, spotlighting, validation, schema formats | |
@@ -20,7 +20,8 @@ Principles:
 - **Actionable errors.** Every problem (missing API, manifest, permissions, missing content script, page policy) is a
   `WebMCPIssue` with a code and a hint. Details: [06-errors-and-diagnostics.md](06-errors-and-diagnostics.md).
 - **No `chrome.*` in the core** — runs in any context with a `document` (content script, page, iframe, Playwright).
-  Exception: the optional `/extension` subpath, which only **reads** extension state to diagnose the integration.
+  Exceptions, both optional: `/extension`, which only **reads** extension state to diagnose the integration, and `/tabs`,
+  which injects the library and talks to it (P39).
 - **No UI, no framework**, zero runtime dependencies in the core.
 - Everything the library returns is **serializable** as plain JSON (can be sent via `postMessage` / `chrome.runtime`).
 - The demo extension lives next to it in the repo (`examples/`) and is not part of the package.
@@ -35,10 +36,12 @@ webmcp-consumer/rpc         optional: expose / call remotely over any message ch
 webmcp-consumer/utils       optional: pure helpers (annotations, spotlighting, truncation, schema formats)
 webmcp-consumer/validate    0.2.0, optional: inputSchema validation (peer: @cfworker/json-schema — Ajv does not work in MV3)
 webmcp-consumer/extension   optional: integration diagnostics — diagnoseTab(tabId), explainChromeError(err); read-only chrome.*
+webmcp-consumer/tabs        optional: reach any tab of a Chrome extension by its id, see docs/09; uses chrome.*
+webmcp-consumer/content     dist/webmcp-consumer.content.js — ready-made content script for /tabs
 webmcp-consumer/iife        dist/webmcp-consumer.iife.js — core + exposeWebMCP, sets globalThis.WebMCPConsumer;
                             for executeScript({ files }) and page.addScriptTag
 ```
-Formats: ESM with `.d.ts` for every subpath, plus the IIFE file. No CJS (decided 2026-12-11; adding it later would
+Formats: ESM with `.d.ts` for every subpath, plus the IIFE file and the content script. No CJS (decided 2026-12-11; adding it later would
 not break anyone, removing it would).
 
 ## Core API
@@ -218,6 +221,25 @@ and `v: 1`, and is discriminated by `type`.
   with `mismatch`.
 - `exposeWebMCP` raises no issues itself, so the IIFE carries no `/rpc` hints; it reports calls in flight as
   `navigated` from its own `pagehide` listener, whatever the order of listeners.
+
+## `/tabs` — ways to reach a tab (P39)
+
+[docs/09](09-injection-approaches.md) is the guide. How it is built:
+
+```
+one-shot.ts         listTabTools, executeTabTool — executeScript calls; results come back through its promise
+follow.ts           one session for connectTab and debugTab: follows reloads, new tab ids and closing
+├─ session.ts       transport of connectTab: executeScript + a Port
+└─ debugger.ts      transport of debugTab: an isolated world, Runtime.evaluate + a binding
+sites.ts            enableSite, syncSites, onTabTools — registered content scripts
+content.ts          the ready-made content script (its own build)
+background-tab.ts   withBackgroundTab
+```
+
+- Every approach runs the same library in the page, and sessions speak `/rpc`, so tools, results and issues are the same.
+- A function that runs in the page is sent as source: no imports, no closures. It takes and returns JSON text.
+- It raises the issues of the core, `/rpc` and `/extension`, plus `library-file-missing` and `debugger-busy`.
+- It has no state of its own and no storage: the granted permissions are the list of enabled sites.
 
 ## `/utils` — pure functions (in the first release, P35)
 
