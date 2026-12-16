@@ -34,7 +34,9 @@ if (isMainThread) {
 } else {
   assert(parentPort);
   const port = parentPort;
-  const { validateInput } = await import('webmcp-consumer/validate');
+  // Typecheck from source before the build, then exercise the packaged implementation.
+  const url = new URL('../dist/validate/index.js', import.meta.url).href;
+  const { validateInput }: typeof import('../src/validate/index.ts') = await import(url);
   port.on('message', (depth: number) => {
     const defs: JsonObject = { n0: { type: 'object' } };
     for (let i = 1; i <= depth; i++) {
