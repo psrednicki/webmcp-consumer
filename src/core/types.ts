@@ -62,6 +62,7 @@ export type IssueCode =
   | 'protocol-mismatch'
   | 'result-not-sent'
   // /extension
+  | 'tab-url-unavailable'
   | 'missing-host-permission'
   | 'restricted-url'
   | 'file-access-disabled'

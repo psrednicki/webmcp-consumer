@@ -88,7 +88,8 @@ that reads the library's global marker and whether the page has WebMCP). It neve
 
 | Code | Severity | When | Hint |
 |---|---|---|---|
-| `missing-host-permission` | error (warning when only a content script covers the page) | the tab's URL cannot be read, no `host_permissions` / `optional_host_permissions` / `activeTab` covers it, or Chrome says so | "Add a matching `host_permissions` entry to the manifest or use `activeTab`." plus the entry for the tab's origin, e.g. `"host_permissions": ["https://shop.example/*"]` |
+| `tab-url-unavailable` | error | Chrome exposes neither URL | "Check site access and retry on a regular web page after it loads. Browser pages can remain inaccessible even with broad host permissions." |
+| `missing-host-permission` | error (warning when only a content script covers the page) | no `host_permissions` / `optional_host_permissions` / `activeTab` covers it, or Chrome says so | "Add a matching `host_permissions` entry to the manifest or use `activeTab`." plus the entry for the tab's origin, e.g. `"host_permissions": ["https://shop.example/*"]` |
 | `restricted-url` | error | `chrome://` and other browser schemes, other extensions, the Chrome Web Store, `view-source:`, a path ending in `.pdf` | "Extensions cannot access this page (`chrome://` and other browser pages, other extensions, the Chrome Web Store, `view-source:`, the PDF viewer). Use a regular web page." |
 | `file-access-disabled` | error | a `file://` tab and `isAllowedFileSchemeAccess()` is false | "Enable 'Allow access to file URLs' in the extension details (`chrome://extensions`)." |
 | `missing-permission` | warning | no `scripting` in `permissions` | "Add to manifest: `"permissions": ["scripting"]` (needed for programmatic injection and for the `diagnoseTab()` probe)." |
@@ -105,8 +106,7 @@ that reads the library's global marker and whether the page has WebMCP). It neve
 Checks run cheapest first. Each adds a `WebMCPIssue`:
 
 1. **Tab URL** (`chrome.tabs.get`, `url` or `pendingUrl`): set only with the `tabs` permission, a host permission
-   for the tab, or `activeTab`. No URL → `missing-host-permission` ("Cannot read this tab's URL: the extension has no
-   host permission for it."); the URL-based checks below and the probe are skipped. A closed tab → `tab-closed`.
+   for the tab, or `activeTab`. No URL means `tab-url-unavailable`. Chrome may hide restricted pages or withhold access. The URL-based checks below and the probe are skipped. A closed tab → `tab-closed`.
 2. **Restricted URL** → `restricted-url`; the remaining URL checks and the probe are skipped.
 3. **`file://`**: `chrome.extension.isAllowedFileSchemeAccess()` is false → `file-access-disabled`.
 4. **Manifest** (`chrome.runtime.getManifest()`):

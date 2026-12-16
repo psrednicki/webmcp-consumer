@@ -9,6 +9,7 @@ import type { IssueCode, IssueSeverity, WebMCPIssue } from '../core/types';
 /** A code `/extension` raises. */
 export type ExtensionIssueCode = Extract<
   IssueCode,
+  | 'tab-url-unavailable'
   | 'missing-host-permission'
   | 'restricted-url'
   | 'file-access-disabled'
@@ -24,6 +25,11 @@ export type ExtensionIssueCode = Extract<
 
 /** Hints for every code `/extension` raises. */
 export const EXTENSION_ISSUES: Readonly<Record<ExtensionIssueCode, IssueSpec>> = {
+  'tab-url-unavailable': {
+    severity: 'error',
+    message: "Cannot read this tab's URL.",
+    hint: 'Check site access and retry on a regular web page after it loads. Browser pages can remain inaccessible even with broad host permissions.',
+  },
   'missing-host-permission': {
     severity: 'error',
     message: 'The extension has no host permission for this tab.',

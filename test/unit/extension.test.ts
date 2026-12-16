@@ -132,10 +132,10 @@ describe('diagnoseTab', () => {
     expect(report.url).toBeUndefined();
   });
 
-  it('no URL → missing-host-permission, URL checks and probe skipped', async () => {
+  it('no URL → tab-url-unavailable, URL checks and probe skipped', async () => {
     const chrome = installFakeChrome({ tab: {} });
     const report = await diagnoseTab(1);
-    expect(codes(report)).toEqual(['missing-host-permission']);
+    expect(codes(report)).toEqual(['tab-url-unavailable']);
     expect(report.issues[0]?.message).toContain("Cannot read this tab's URL");
     expect(chrome.permissions.contains).not.toHaveBeenCalled();
     expect(chrome.scripting?.executeScript).not.toHaveBeenCalled();

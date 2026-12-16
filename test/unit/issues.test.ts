@@ -39,6 +39,7 @@ const ALL_CODES: Record<IssueCode, 'core' | 'rpc' | 'extension'> = {
   'channel-timeout': 'rpc',
   'channel-closed': 'rpc',
   'protocol-mismatch': 'rpc',
+  'tab-url-unavailable': 'extension',
   'missing-host-permission': 'extension',
   'restricted-url': 'extension',
   'file-access-disabled': 'extension',
@@ -97,6 +98,8 @@ const EXPECTED_RPC_HINTS: Record<RpcIssueCode, string> = {
 
 /** The exact hint of every `/extension` code (docs/06 `/extension` catalog). */
 const EXPECTED_EXTENSION_HINTS: Record<ExtensionIssueCode, string> = {
+  'tab-url-unavailable':
+    'Check site access and retry on a regular web page after it loads. Browser pages can remain inaccessible even with broad host permissions.',
   'missing-host-permission': 'Add a matching `host_permissions` entry to the manifest or use `activeTab`.',
   'restricted-url':
     'Extensions cannot access this page (`chrome://` and other browser pages, other extensions, the Chrome Web Store, `view-source:`, the PDF viewer). Use a regular web page.',
