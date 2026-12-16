@@ -88,6 +88,7 @@ export type ToolResult<T = unknown> = {
     status: "error";
     error: WebMCPIssue & {
         retriable: boolean;
+        execution: "not-started" | "unknown";
     };
 };
 
@@ -108,6 +109,7 @@ export type WebMCPConsumer = {
     readonly issues: WebMCPIssue[];
     readonly ready: Promise<void>;
     readonly tools: ToolDescriptor[];
+    onStateChange(listener: () => void): () => void;
     onToolsChange(listener: (event: ToolsChangeEvent) => void): () => void;
     onIssue(listener: (issue: WebMCPIssue) => void): () => void;
     onActivity(listener: (event: ActivityEvent) => void): () => void;

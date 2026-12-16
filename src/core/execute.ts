@@ -69,6 +69,8 @@ export function executeTool<T>(
   const timeoutReason = new DOMException('The call timed out.', 'TimeoutError');
   const timeoutMs = Number.isNaN(options.timeoutMs) ? DEFAULT_TIMEOUT_MS : (options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   const { signal } = options;
+  const deadline = Date.now() + timeoutMs;
+  let dispatched = false;
   let done = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let resolveResult!: (result: ToolResult<T>) => void;
@@ -86,7 +88,7 @@ export function executeTool<T>(
   };
   const cancel = (message?: string): void => {
     if (done) return;
-    settle(errorResult('cancelled', message === undefined ? {} : { message }));
+    settle(errorResult('cancelled', message === undefined ? {} : { message }, dispatched));
     controller.abort(cancelReason);
   };
   const onSignal = (): void => cancel();
@@ -96,6 +98,11 @@ export function executeTool<T>(
     controller.abort(cancelReason);
   };
   const call: InflightCall = { settle, cancel, leave };
+
+  const timeout = (): void => {
+    settle(errorResult('timeout', { message: `The tool did not respond within ${timeoutMs} ms.` }, dispatched));
+    controller.abort(timeoutReason);
+  };
 
   const run = async (): Promise<void> => {
     if (input !== undefined && (typeof input !== 'object' || input === null)) {
@@ -124,6 +131,8 @@ export function executeTool<T>(
     for (let attempt = 0; ; attempt++) {
       let raw: string | null;
       try {
+        if (Date.now() >= deadline) return timeout();
+        dispatched = true;
         raw = await modelContext.executeTool(target.native, input, { signal: controller.signal });
       } catch (error) {
         // Our own timeout and cancel settle the call before aborting the signal.
@@ -131,6 +140,7 @@ export function executeTool<T>(
         if (attempt === 0 && toCause(error).name === 'NotFoundError') {
           // A re-registration may have raced the call. The tool did not run, so retry once if the
           // definition is unchanged (same id after a fresh read).
+          dispatched = false; // Native NotFoundError rules out invocation.
           await ctx.refresh();
           if (done) return;
           const again = ctx.registry.byId(target.descriptor.id);
@@ -155,13 +165,7 @@ export function executeTool<T>(
     signal?.addEventListener('abort', onSignal, { once: true });
     ctx.inflight.add(call);
     if (Number.isFinite(timeoutMs)) {
-      timer = setTimeout(
-        () => {
-          settle(errorResult('timeout', { message: `The tool did not respond within ${timeoutMs} ms.` }));
-          controller.abort(timeoutReason);
-        },
-        Math.max(0, timeoutMs),
-      );
+      timer = setTimeout(timeout, Math.max(0, timeoutMs));
     }
     void run();
   }

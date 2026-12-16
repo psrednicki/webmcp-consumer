@@ -29,7 +29,7 @@ Checked 2026-12-11 (read `index.d.ts` from the tarball; 0.2.1 is still the lates
 | `executeTool` result | `Promise<string>` | Chrome docs: **`null` on navigation** | treat internally as `string \| null`; report upstream |
 | `Tool.source` | `WindowProxy \| null` | `window` field before Chrome 160 | `tool.source ?? tool.window ?? null` |
 | `inputSchema` / `outputSchema` / `annotations` | `… \| null` | `undefined` before Chrome 160 (stable is 159 until 2027-01-05) | `== null` checks in the compat layer |
-| `Tool` identity | — | `getTools()` creates new objects on every call | ids from frame + name + definition version ([04-architecture.md](04-architecture.md)) |
+| `Tool` identity | — | `getTools()` creates new objects on every call | ids from instance + frame + name + definition version ([04-architecture.md](04-architecture.md)) |
 | `navigator.modelContext` (old API) | missing | needed to detect `legacy-api` | narrow local type, diagnostics only |
 | `executeTool` with JSON-string input | missing | deprecated since Chrome 155 | not supported (min. Chrome 157) |
 | Schema-based type inference (`InferJsonSchema`) | exists but **not exported** | — | do not rely on it; own generics for `execute` |
@@ -57,7 +57,7 @@ Checked 2026-12-11 (read `index.d.ts` from the tarball; 0.2.1 is still the lates
   type ToolResult<T = unknown> =
     | { status: 'success'; data: T; raw: string }
     | { status: 'navigated' }
-    | { status: 'error'; error: WebMCPIssue & { retriable: boolean } };
+    | { status: 'error'; error: WebMCPIssue & { retriable: boolean; execution: 'not-started' | 'unknown' } };
 
   type Support = { supported: true } | { supported: false; issue: WebMCPIssue };
   ```

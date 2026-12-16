@@ -107,6 +107,10 @@ describe('WebMCPConsumer', () => {
   });
 
   test('listeners return an unsubscribe function', () => {
+    expectTypeOf(webmcp.onStateChange).toEqualTypeOf<(listener: () => void) => () => void>();
+    expectTypeOf<Extract<ToolResult, { status: 'error' }>['error']['execution']>().toEqualTypeOf<
+      'not-started' | 'unknown'
+    >();
     expectTypeOf(webmcp.onToolsChange).parameter(0).toEqualTypeOf<(event: ToolsChangeEvent) => void>();
     expectTypeOf(webmcp.onIssue).parameter(0).toEqualTypeOf<(issue: WebMCPIssue) => void>();
     expectTypeOf(webmcp.onActivity).parameter(0).toEqualTypeOf<(event: ActivityEvent) => void>();

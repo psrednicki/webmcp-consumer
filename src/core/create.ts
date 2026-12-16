@@ -5,7 +5,7 @@
 import { getModelContext } from './compat';
 import { type ExecuteContext, executeTool, type InflightCall } from './execute';
 import { createIssue, mapGetToolsError } from './issues';
-import { emit, subscribe } from './listeners';
+import { emit, stateEvents, subscribe } from './listeners';
 import { INSTANCE_KEY_NAME, MARKER_VERSION } from './marker';
 import { detectSupport } from './support';
 import { ToolRegistry } from './tools';
@@ -71,7 +71,7 @@ function hasCrossOriginFrames(): boolean {
   return false;
 }
 
-function createInstance(options: CreateWebMCPOptions, onDestroy: () => void): Shared {
+function createInstance(options: CreateWebMCPOptions, onDestroy: () => void, blocked?: WebMCPIssue): Shared {
   const scope = options.scope ?? 'all';
   const fromOrigins = options.fromOrigins ?? [];
   const debounceMs = options.debounceMs ?? DEFAULT_DEBOUNCE_MS;
@@ -102,15 +102,18 @@ function createInstance(options: CreateWebMCPOptions, onDestroy: () => void): Sh
   };
 
   const optionProblem = invalidOption(options);
-  let support: Support = optionProblem
-    ? { supported: false, issue: createIssue('invalid-option', { message: optionProblem }) }
-    : detectSupport();
+  let support: Support = blocked
+    ? { supported: false, issue: blocked }
+    : optionProblem
+      ? { supported: false, issue: createIssue('invalid-option', { message: optionProblem }) }
+      : detectSupport();
   const modelContext = support.supported ? getModelContext() : undefined;
   const self = typeof window === 'undefined' ? globalThis : window;
   const registry = new ToolRegistry(self, scope === 'local' ? 'local' : 'all');
 
   let destroyed = false;
   let isReady = false;
+  const state = stateEvents(() => [support, issues, registry.tools.map((t) => t.id)]);
   let pending = false;
   let burstStart = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -137,6 +140,7 @@ function createInstance(options: CreateWebMCPOptions, onDestroy: () => void): Sh
       const issue = mapGetToolsError(error);
       if (issue.code !== 'unknown-error') support = { supported: false, issue };
       addIssue(issue);
+      if (isReady) state.notify();
       return;
     }
     if (destroyed) return;
@@ -146,6 +150,7 @@ function createInstance(options: CreateWebMCPOptions, onDestroy: () => void): Sh
     if (!isReady) return;
     updateInfoIssues();
     if (change.added.length + change.removed.length + change.changed.length > 0) emit(toolListeners, change);
+    state.notify();
   };
 
   const refresh = (): Promise<void> => {
@@ -198,6 +203,8 @@ function createInstance(options: CreateWebMCPOptions, onDestroy: () => void): Sh
         isReady = true;
       });
 
+  void ready.then(state.notify);
+
   const ctx: ExecuteContext = {
     modelContext,
     ready,
@@ -220,6 +227,7 @@ function createInstance(options: CreateWebMCPOptions, onDestroy: () => void): Sh
     get tools() {
       return registry.tools;
     },
+    onStateChange: state.onStateChange,
     onToolsChange: (listener) => subscribe(toolListeners, listener),
     onIssue: (listener) => subscribe(issueListeners, listener),
     onActivity: (listener) => subscribe(activityListeners, listener),
@@ -240,7 +248,11 @@ function createInstance(options: CreateWebMCPOptions, onDestroy: () => void): Sh
       issueListeners.clear();
       activityListeners.clear();
       registry.clear();
+      support = { supported: false, issue: createIssue('cancelled', { message: 'The instance was destroyed.' }) };
+      issues.splice(0, issues.length, support.issue);
       onDestroy();
+      state.notify();
+      state.clear();
     },
   };
 
@@ -248,12 +260,14 @@ function createInstance(options: CreateWebMCPOptions, onDestroy: () => void): Sh
     v: MARKER_VERSION,
     instance,
     options,
-    reportDuplicate: (ignored) =>
+    reportDuplicate: (ignored) => {
       addIssue(
         createIssue('multiple-instances', {
           detail: ignored.length > 0 ? ignored.map((name) => `\`${name}\``).join(', ') : 'none',
         }),
-      ),
+      );
+      if (isReady) state.notify();
+    },
   };
 }
 
@@ -283,6 +297,14 @@ export function createWebMCP(options: CreateWebMCPOptions = {}): WebMCPConsumer 
   const global = globalThis as GlobalWithMarker;
   const existing = global[INSTANCE_KEY];
   if (existing) {
+    if (existing.v !== MARKER_VERSION) {
+      return createInstance(options, () => {}, {
+        ...createIssue('multiple-instances'),
+        severity: 'error',
+        message: 'Incompatible consumer in this frame.',
+        hint: 'Reload the page and inject one library version.',
+      }).instance;
+    }
     existing.reportDuplicate(ignoredOptions(existing.options, options));
     return existing.instance;
   }

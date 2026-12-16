@@ -2,8 +2,8 @@
  * `createRemoteWebMCP()`: the consumer API over a channel to a page that runs {@link exposeWebMCP}.
  */
 import { DEFAULT_TIMEOUT_MS } from '../core/execute';
-import { errorResult } from '../core/issues';
-import { emit, subscribe } from '../core/listeners';
+import { createIssue, errorResult } from '../core/issues';
+import { emit, stateEvents, subscribe } from '../core/listeners';
 import type {
   ActivityEvent,
   ExecuteOptions,
@@ -51,6 +51,7 @@ function invalidInput(input: unknown): string | undefined {
 
 type RemoteCall = {
   settle(result: ToolResult): void;
+  fail(issue: WebMCPIssue): void;
   /** Sends the call once the other side has answered `ready`. */
   start(): void;
 };
@@ -103,6 +104,7 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
   const waiting = new Set<RemoteCall>();
   let nextCallId = 1;
 
+  const state = stateEvents(() => [!!ended, gotReady, support, issues, tools.map((t) => t.id)]);
   let connected = false;
   let gotReady = false;
   let isReady = false;
@@ -139,18 +141,27 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
     const pending = [...calls.values(), ...waiting];
     calls.clear();
     waiting.clear();
-    for (const call of pending) call.settle(resultOf(issue));
+    for (const call of pending) call.fail(issue);
     markReady();
-    if (!repeated) emit(issueListeners, issue);
+    if (!repeated && issue.code !== 'cancelled') emit(issueListeners, issue);
+    state.notify();
   };
 
-  const end = (code: RpcIssueCode, text?: string): void => {
+  const end = (code: RpcIssueCode | 'cancelled', text?: string): void => {
     if (ended) return;
-    const issue = createRpcIssue(code, text);
+    const issue =
+      code === 'cancelled'
+        ? createIssue(code, { message: 'The remote instance was destroyed.' })
+        : createRpcIssue(code, text);
     ended = issue;
     clearTimeout(timer);
     for (const off of offs) off();
+    tools = [];
     fail(issue);
+    state.clear();
+    toolListeners.clear();
+    issueListeners.clear();
+    activityListeners.clear();
   };
 
   // No answer at all: nothing runs on the other side. An answer but no list: the other side is stuck.
@@ -172,7 +183,7 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
     const incoming = classify(raw);
     if (incoming.kind === 'foreign') return;
     if (incoming.kind === 'mismatch') {
-      end('protocol-mismatch', 'The other side sent a message of another protocol version.');
+      end('protocol-mismatch');
       return;
     }
     const msg: RpcMessage = incoming.msg;
@@ -193,32 +204,44 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
         const pending = [...waiting];
         waiting.clear();
         for (const call of pending) call.start();
+        state.notify();
         return;
       }
       case 'tools':
         tools = deepFreeze([...msg.event.tools]);
         issues = [...msg.issues];
         emit(toolListeners, deepFreeze({ ...msg.event, tools }));
+        if (gotReady) state.notify();
         return;
       case 'issue':
+        // A late issue alone cannot complete a timed-out handshake.
+        if (isReady && !gotReady) return;
         support = msg.support;
         issues = [...msg.issues];
         emit(issueListeners, msg.issue);
+        if (gotReady) state.notify();
         return;
       case 'activity':
         emit(activityListeners, msg.event);
         return;
       case 'result':
-        calls.get(msg.callId)?.settle(msg.result);
+        // Protocol v1 peers before 0.3 did not report execution certainty.
+        calls
+          .get(msg.callId)
+          ?.settle(
+            msg.result.status === 'error' && !msg.result.error.execution
+              ? { status: 'error', error: { ...msg.result.error, execution: 'unknown', retriable: false } }
+              : msg.result,
+          );
         return;
       case 'result-failed':
-        calls.get(msg.callId)?.settle(resultOf({ ...createRpcIssue('result-not-sent'), cause: msg.cause }));
+        calls.get(msg.callId)?.settle(resultOf({ ...createRpcIssue('result-not-sent'), cause: msg.cause }, true));
         return;
       case 'disconnect':
         end('channel-closed', 'The other side stopped serving.');
         return;
       case 'mismatch':
-        end('protocol-mismatch', 'The other side does not speak protocol version 1.');
+        end('protocol-mismatch');
         return;
       default:
         return;
@@ -226,17 +249,14 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
   };
 
   // A channel that closes before any answer (e.g. a Port to a tab without the content script) has no receiver.
-  const onClose = (): void =>
-    connected || gotReady
-      ? end('channel-closed')
-      : end('no-receiver', 'The channel closed before the other side answered.');
+  const onClose = (): void => (connected || gotReady ? end('channel-closed') : end('no-receiver'));
 
   const offs: (() => void)[] = [channel.onMessage(onMessage)];
   const offClose = channel.onClose?.(onClose);
   if (offClose) offs.push(offClose);
 
   armTimer();
-  if (!send({ type: 'connect' })) end('no-receiver', 'The channel refused the first message.');
+  if (!send({ type: 'connect' })) end('no-receiver');
 
   const execute = <T>(
     idOrName: string,
@@ -270,7 +290,7 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
     const cancel = (): void => {
       if (done) return;
       const id = callId;
-      settle(errorResult('cancelled'));
+      settle(errorResult('cancelled', {}, id !== undefined));
       if (id !== undefined && !ended) send({ type: 'cancel', callId: id });
     };
     const onSignal = (): void => cancel();
@@ -282,30 +302,34 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
         settle(resultOf(support.issue));
         return;
       }
+      const remaining = Number.isFinite(timeoutMs) ? Math.max(0, timeoutMs - (Date.now() - startedAt)) : null;
+      if (remaining === 0) {
+        settle(errorResult('timeout'));
+        return;
+      }
       const id = nextCallId++;
       callId = id;
       calls.set(id, call);
-      // The timeout counts from the call (P22): the page side gets what is left of it.
-      const remaining = Number.isFinite(timeoutMs) ? Math.max(0, timeoutMs - (Date.now() - startedAt)) : null;
       const body: RpcBody = { type: 'execute', callId: id, idOrName, timeoutMs: remaining };
       if (input !== undefined) body.input = input;
       if (!send(body)) {
-        end('channel-closed', 'The channel refused the call.');
+        end('channel-closed');
         return;
       }
-      if (remaining !== null) {
+      if (!done && remaining !== null) {
         backstop = setTimeout(
           () =>
             settle(
               resultOf(
                 createRpcIssue('channel-timeout', `No result arrived within ${channelTimeoutMs} ms after the timeout.`),
+                true,
               ),
             ),
           remaining + channelTimeoutMs,
         );
       }
     };
-    const call: RemoteCall = { settle, start };
+    const call: RemoteCall = { settle, start, fail: (issue) => settle(resultOf(issue, callId !== undefined)) };
 
     const badInput = invalidInput(input);
     if (signal?.aborted) {
@@ -313,7 +337,7 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
     } else if (badInput) {
       settle(errorResult('invalid-input', { message: badInput }));
     } else if (ended) {
-      settle(ended.code === 'cancelled' ? errorResult('cancelled', { message: ended.message }) : resultOf(ended));
+      settle(resultOf(ended));
     } else {
       signal?.addEventListener('abort', onSignal, { once: true });
       // After a failed connect (`ready` resolved without a list), `start` reports the support issue.
@@ -343,25 +367,15 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
     get tools() {
       return tools;
     },
+    onStateChange: state.onStateChange,
     onToolsChange: (listener) => subscribe(toolListeners, listener),
     onIssue: (listener) => subscribe(issueListeners, listener),
     onActivity: (listener) => subscribe(activityListeners, listener),
     execute,
     destroy() {
       if (ended) return;
-      ended = { ...errorResult('cancelled', { message: 'The remote instance was destroyed.' }).error };
-      clearTimeout(timer);
-      for (const off of offs) off();
-      const pending = [...calls.values(), ...waiting];
-      calls.clear();
-      waiting.clear();
-      for (const call of pending)
-        call.settle(errorResult('cancelled', { message: 'The remote instance was destroyed.' }));
+      end('cancelled');
       send({ type: 'disconnect' });
-      markReady();
-      toolListeners.clear();
-      issueListeners.clear();
-      activityListeners.clear();
     },
   };
 }

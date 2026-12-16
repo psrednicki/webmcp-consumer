@@ -10,4 +10,4 @@ export const INSTANCE_KEY_NAME = 'webmcp-consumer.instance';
  * Version of the marker's shape (`{ v, instance, ... }`). The `/extension` probe reports `protocol-mismatch` when the
  * library in the tab carries another one. Bump it only when the marker or the `/rpc` protocol changes incompatibly.
  */
-export const MARKER_VERSION = 1;
+export const MARKER_VERSION = 2;

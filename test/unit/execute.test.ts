@@ -70,6 +70,7 @@ describe.each([157, 159, 160] as Shape[])('execute on Chrome %i', (shape) => {
       status: 'error',
       error: {
         code: 'tool-failed',
+        execution: 'unknown',
         retriable: false,
         cause: { name: shape === 157 ? 'UnknownError' : 'OperationError' },
       },
@@ -120,7 +121,10 @@ describe('execute', () => {
     await flush(999);
     expect(settled).toBeUndefined();
     await flush(1);
-    expect(settled).toMatchObject({ status: 'error', error: { code: 'timeout', retriable: false } });
+    expect(settled).toMatchObject({
+      status: 'error',
+      error: { code: 'timeout', execution: 'unknown', retriable: false },
+    });
   });
 
   it('defaults timeoutMs to 60 000', async () => {
@@ -208,7 +212,9 @@ describe('execute', () => {
     const call = webmcp.execute('slow');
     await flush(10);
     webmcp.destroy();
-    expect(await call.result).toMatchObject({ error: { code: 'cancelled', message: 'The instance was destroyed.' } });
+    expect(await call.result).toMatchObject({
+      error: { code: 'cancelled', execution: 'unknown', message: 'The instance was destroyed.' },
+    });
     expect(await run(webmcp.execute('echo').result)).toMatchObject({ error: { code: 'cancelled' } });
   });
 
@@ -216,7 +222,10 @@ describe('execute', () => {
     const webmcp = await setup();
     for (const input of ['str', 42, null]) {
       const result = await run(webmcp.execute('echo', input as never).result);
-      expect(result).toMatchObject({ status: 'error', error: { code: 'invalid-input', retriable: false } });
+      expect(result).toMatchObject({
+        status: 'error',
+        error: { code: 'invalid-input', execution: 'not-started', retriable: false },
+      });
     }
     expect(fake.executeCalls).toBe(0);
   });
@@ -242,7 +251,9 @@ describe('execute', () => {
   ])('maps %s to %s', async (name, code, retriable) => {
     const webmcp = await setup();
     vi.spyOn(fake, 'executeTool').mockRejectedValueOnce(new DOMException('x', name));
-    expect(await run(webmcp.execute('echo').result)).toMatchObject({ error: { code, retriable, cause: { name } } });
+    expect(await run(webmcp.execute('echo').result)).toMatchObject({
+      error: { code, retriable, execution: code === 'unknown-error' ? 'unknown' : 'not-started', cause: { name } },
+    });
   });
 
   it('reports an unknown name and id as not-found', async () => {
@@ -293,4 +304,20 @@ describe('execute', () => {
     const result = await run(webmcp.execute('echo').result);
     expect(result).toMatchObject({ status: 'error', error: { code: 'browser-unsupported', retriable: false } });
   });
+});
+
+it('never dispatches a cancelled or expired call waiting for readiness', async () => {
+  fake = installFake(160);
+  fake.register({ name: 'echo', description: 'echo' });
+  const consumer = createWebMCP();
+  const cancelled = consumer.execute('echo');
+  cancelled.cancel();
+  expect(await cancelled.result).toMatchObject({ error: { code: 'cancelled', execution: 'not-started' } });
+  const timed = consumer.execute('echo', {}, { timeoutMs: 5 });
+  await flush();
+  expect(await timed.result).toMatchObject({ error: { code: 'timeout', execution: 'not-started' } });
+  expect(await consumer.execute('echo', {}, { timeoutMs: 0 }).result).toMatchObject({
+    error: { code: 'timeout', execution: 'not-started' },
+  });
+  expect(fake.executeCalls).toBe(0);
 });

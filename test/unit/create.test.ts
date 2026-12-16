@@ -322,3 +322,40 @@ describe('shared instance', () => {
     expect(second.issues).toEqual([]);
   });
 });
+
+it('reports readiness, issue-only recovery and destruction once', async () => {
+  fake.register({ name: 't', description: 't' });
+  const consumer = createWebMCP();
+  const updates = vi.fn();
+  const off = consumer.onStateChange(updates);
+  expect(updates).not.toHaveBeenCalled();
+  await flush();
+  expect(updates).toHaveBeenCalledTimes(1);
+  for (const error of [new Error('read'), undefined, undefined]) {
+    fake.getToolsError = error;
+    fake.dispatchEvent(new Event('toolchange'));
+    await flush();
+  }
+  expect(updates).toHaveBeenCalledTimes(3);
+  consumer.destroy();
+  consumer.destroy();
+  expect(updates).toHaveBeenCalledTimes(4);
+  expect(consumer.support).toMatchObject({ supported: false, issue: { code: 'cancelled' } });
+  off();
+});
+
+it('refuses to reuse a consumer from before instance-scoped ids', async () => {
+  const marker = Symbol.for('webmcp-consumer.instance');
+  Reflect.set(globalThis, marker, { v: 1 });
+  try {
+    const consumer = createWebMCP();
+    await consumer.ready;
+    expect(consumer.support).toMatchObject({
+      supported: false,
+      issue: { code: 'multiple-instances', severity: 'error' },
+    });
+    expect(await consumer.execute('echo').result).toMatchObject({ error: { execution: 'not-started' } });
+  } finally {
+    Reflect.deleteProperty(globalThis, marker);
+  }
+});

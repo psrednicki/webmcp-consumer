@@ -43,9 +43,9 @@ export const RPC_ISSUES: Readonly<Record<RpcIssueCode, IssueSpec>> = {
   },
   'result-not-sent': {
     severity: 'error',
-    message: 'The tool ran, but its result could not be sent over the channel.',
+    message: 'The execution result could not be sent over the channel.',
     hint:
-      'The result is probably too large: Chrome limits an extension message to 64 MiB. The tool has run, so check ' +
+      'The result is probably too large: Chrome limits an extension message to 64 MiB. The tool may have run, so check ' +
       'before retrying. Ask it for less data, or use the result in the content script.',
     retriable: false,
   },
@@ -58,7 +58,14 @@ export function createRpcIssue(code: RpcIssueCode, message?: string): WebMCPIssu
 }
 
 /** Turns an issue that ended the channel into the result of a call that cannot complete. */
-export function resultOf(issue: WebMCPIssue): ToolResult<never> {
+export function resultOf(issue: WebMCPIssue, dispatched = false): ToolResult<never> {
   const spec = (RPC_ISSUES as Partial<Record<IssueCode, IssueSpec>>)[issue.code];
-  return { status: 'error', error: { ...issue, retriable: spec?.retriable ?? false } };
+  return {
+    status: 'error',
+    error: {
+      ...issue,
+      execution: dispatched ? 'unknown' : 'not-started',
+      retriable: !dispatched && (spec?.retriable ?? false),
+    },
+  };
 }
