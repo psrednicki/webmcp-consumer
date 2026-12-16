@@ -205,3 +205,16 @@ service-worker suspension) are **not our spikes** — they go into the integrati
 - TypeScript 7 is npm `latest`, but our docs and API tooling support TS ≤ 6 → development pinned to 6.0.x, upgrade via Renovate.
 - Chrome only → small market at first.
 - MCP-B may move in this direction → differentiators: native API, simplicity, zero dependencies, no `chrome.*`.
+
+## Consumer reliability (0.3.0)
+
+- Scope opaque IDs to the page-side consumer in addition to the frame, name and definition version. The
+  navigation regression in `e2e/core-tools.spec.ts` rejected an ID from the previous page on Chrome for Testing
+  157, 159 and 160. Reconnecting to a surviving instance preserves its IDs. Identical definitions in a surviving
+  frame can still represent different page code.
+- Keep RPC protocol v1. A v1 result without execution certainty is treated as unknown. Use marker v2 for the
+  shared local instance because older instances lack the state listener and ID guarantees.
+- Extend P20 to the RPC result timeout. Only a handshake timeout before dispatch can suggest retry.
+- Keep validation synchronous. On Node 24 the repeated-reference experiment in `scripts/validation-cost.ts`
+  completed depth 16 in about 41 ms and hit the parent worker deadline at depth 20 (500 ms). This is one
+  local observation, not a portable threshold. Use isolation for untrusted schemas.

@@ -68,7 +68,7 @@ call.cancel();
 const result = await call.result;
 // { status: 'success', data, raw }
 // { status: 'navigated' }        — the tool's document navigated (null, an AbortError we did not cause, or pagehide)
-// { status: 'error', error: WebMCPIssue & { retriable: boolean } }
+// { status: 'error', error: WebMCPIssue & { retriable: boolean; execution: 'not-started' | 'unknown' } }
 
 webmcp.onActivity(e => {});  // { type: 'activated' | 'cancelled', toolName } — tools of this document, any caller
 webmcp.getNativeTool(id);    // escape hatch: WebMCP.Tool | undefined (the newest native object for that id)
@@ -82,6 +82,10 @@ Semantics:
   It never rejects.
 - `issues` holds current issues only: `no-tools` disappears when tools appear. Consumers cannot see
   `waitForToolsUntil` (docs/01), so `no-tools` right after `ready` may be transient (spike S4).
+- `onStateChange(listener)` returns an unsubscribe function. Read support, tools and issues in the callback.
+  It fires on readiness, changes and shutdown without immediate replay. Equivalent snapshots are deduplicated
+  by support, issues and ordered IDs. Destruction clears tools and sets support to false with `cancelled`.
+  Reusing a local consumer with an incompatible marker reports a blocking `multiple-instances` issue. Reload the page.
 - `onToolsChange` fires on changes only; read `tools` after `ready` for the initial list.
 - `execute()` waits for `ready` before resolving the id or name, so a call made right after `createWebMCP()` does not
   fail with `not-found`. The timeout counts from the call (P22).
@@ -90,7 +94,7 @@ Semantics:
 ### `ToolDescriptor`
 ```ts
 type ToolDescriptor = {
-  id: string;             // frame + name + definition version, e.g. "0:search:1" — opaque, do not parse
+  id: string;             // instance + frame + name + definition version — opaque, do not parse
   name: string;
   title?: string;         // omitted when the page gave none
   description: string;
@@ -114,7 +118,7 @@ identity cannot track a registration. Instead:
   discovery, keyed by `source ?? window` (spike S10 confirms that this object is stable across calls).
 - **Version** = a counter per slot that goes up when the definition changes (title, description, schemas,
   annotations, origin). A re-registration with an identical definition keeps its version.
-- **`id`** = slot + version. `onToolsChange` reports new slots in `added`, vanished slots in `removed`
+- **`id`** = random 128-bit instance namespace + slot + version. A fresh consumer rejects earlier IDs. `onToolsChange` reports new slots in `added`, vanished slots in `removed`
   and new versions of a slot in `changed` as `{ before, after }` pairs.
 - **`execute(id)`** runs exactly that definition; a stale version gives `not-found` ("refresh the list").
   An agent that planned a call with the old schema does not silently call the new one.
@@ -168,7 +172,7 @@ Checks (read-only): tab URL (unavailable without `tabs`, a host permission or `a
 granted permissions, and finally a probe in the tab: is the library loaded and what is its `support`.
 `DiagnoseReport` is `{ ok, issues, url?, chromeVersion }`: `ok` is `false` when any issue is an error. The probe
 (`scripting.executeScript({ func })`, ISOLATED world) reads the frame's global marker
-`Symbol.for('webmcp-consumer.instance')`, which holds a marker version (`v: 1`, a mismatch is `protocol-mismatch`)
+`Symbol.for('webmcp-consumer.instance')`, which holds a marker version (`v: 2`, a mismatch is `protocol-mismatch`)
 and the instance's `support`. The marker exists only while an instance does, so a client's content script should
 create its instance when it loads. `explainChromeError` returns `no-receiver` and `protocol-mismatch` with the
 `/rpc` hints and `unknown-error` with the core hint, so `/extension` imports those tables (the core never imports
@@ -211,7 +215,7 @@ and `v: 1`, and is discriminated by `type`.
   (`stop()` was called), `mismatch`.
 - Timing (`channelTimeoutMs`, default 5 000): no `connected` → `no-receiver`; `connected` but no `ready` →
   `channel-timeout`; both resolve `ready` with `support.supported === false`, and a late `ready` still fills the
-  snapshots. A channel that closes before any answer (a Port to a tab without the content script) is
+  snapshots and triggers `onStateChange`. Issue-only removals also use a `ready` snapshot. Closure clears tools. A channel that closes before any answer (a Port to a tab without the content script) is
   `no-receiver` at once. A call with a finite timeout that gets no result within `timeoutMs + channelTimeoutMs`
   ends with `channel-timeout`.
 - A message with our `ns` and another `v` ends the remote with `protocol-mismatch`; the page side answers it
@@ -286,6 +290,49 @@ without `eval` or `new Function` (D6). The core never imports `/validate` (a Bio
 - Known `format` values are checked. Others are ignored, also the regular expressions Chrome writes there for some form
   fields: such a value can still end in `invalid-input` from `execute()`.
 - `pattern` comes from the page and runs where `validateInput()` is called, so a hostile page can slow that context down.
+
+### Isolating validation
+
+A small schema can repeat the same reference under each branch of `allOf`. The amount of validation work can
+double at each level even when the schema grows linearly. A depth or byte limit alone cannot bound the runtime.
+The optional validator runs synchronously. A timer on its own thread cannot interrupt a slow pattern or traversal.
+
+For a side panel, bundle the worker as a local module with the optional peer included. Use a separate worker per
+check when a hard stop matters. Limit the amount of data sent to it because cloning also takes time.
+
+```js
+// validation-worker.js
+import { validateInput } from 'webmcp-consumer/validate';
+
+self.onmessage = ({ data }) => {
+  self.postMessage(validateInput(data.tool, data.input));
+};
+```
+
+```js
+// In the extension page. Adjust the URL for your bundler.
+async function checkInput(tool, input, timeoutMs = 2000) {
+  const worker = new Worker(new URL('./validation-worker.js', import.meta.url), { type: 'module' });
+  let timer;
+  try {
+    return await new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('Validation timed out')), timeoutMs);
+      worker.onmessage = ({ data }) => resolve(data);
+      worker.onerror = () => reject(new Error('Worker failed'));
+      worker.onmessageerror = () => reject(new Error('Unreadable worker response'));
+      worker.postMessage({ tool, input });
+    });
+  } finally {
+    clearTimeout(timer);
+    worker.terminate();
+  }
+}
+```
+
+Treat rejection as an incomplete check. Even a resolved `null` can mean a missing or unusable schema.
+Do not use it as authorization. The application decides whether to proceed.
+Run `node scripts/validation-cost.ts` after building to measure repeated references in a disposable Node worker.
+The parent stops the experiment after 500 ms per fixture or at depth 24.
 
 ## Tests
 - Unit (vitest + a fake `document.modelContext`): diff, debounce, compat, error mapping, rpc.
