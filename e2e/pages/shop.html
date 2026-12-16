@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout test | WebMCP</title>
+<style>
+  body { max-width: 34rem; margin: 8vh auto; padding: 1.5rem; font: 1rem/1.6 system-ui; color: #173834; }
+  h1 { margin: 0; }
+  output { display: block; font-size: 3rem; font-weight: bold; }
+  section { background: #e7f5ef; padding: 1.25rem; margin: 1.5rem 0; border-radius: .75rem; }
+  a { color: #12594b; }
+</style>
+<main>
+  <a href="/">Test pages</a>
+  <h1 id="shop">Checkout test</h1>
+  <p>Run <code>checkout</code> with <code>{}</code> from the extension. Orders exist only on this page.</p>
+  <section>
+    <label for="orders">Orders placed</label>
+    <output id="orders">0</output>
+    <label><input id="hold" type="checkbox"> Save the order but hold the reply until cancelled</label>
+  </section>
+  <p id="status" role="status">Waiting for WebMCP. Enable WebMCP and reload if this message remains.</p>
+  <a id="switch" href="?shop=b">Switch shops</a>
+</main>
+<script type="module">
+  import { register } from './tools.js';
+
+  const second = new URLSearchParams(location.search).get('shop') === 'b';
+  document.querySelector('#shop').textContent = second ? 'Shop B' : 'Shop A';
+  document.querySelector('#switch').href = second ? '?shop=a' : '?shop=b';
+  const orders = document.querySelector('#orders');
+  const status = document.querySelector('#status');
+  await register({
+    name: 'checkout',
+    description: 'Place one simulated order.',
+    annotations: { consequentialHint: true },
+    async execute(_input, { signal }) {
+      orders.value = String(Number(orders.value) + 1);
+      if (document.querySelector('#hold').checked) {
+        status.textContent = 'Order saved. Waiting for cancellation.';
+        if (!signal.aborted) await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+        status.textContent = 'Call cancelled. The order remains.';
+        signal.throwIfAborted();
+      }
+      return { orders: Number(orders.value) };
+    },
+  });
+  status.textContent = 'Checkout ready.';
+  window.spike.ready = true;
+</script>
+</html>
