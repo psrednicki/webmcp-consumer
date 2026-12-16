@@ -279,8 +279,9 @@ function ignoredOptions(first: CreateWebMCPOptions, next: CreateWebMCPOptions): 
 }
 
 /**
- * Creates the consumer for this frame, or returns the shared one if the library already runs here
- * (then reports `multiple-instances`, naming the options that were ignored).
+ * Creates the consumer for this frame. A compatible instance is reused with a `multiple-instances` warning
+ * listing ignored options. An incompatible marker returns an unsupported consumer with a `multiple-instances`
+ * error. Reload the page with one library version before executing tools.
  *
  * @example
  * ```ts

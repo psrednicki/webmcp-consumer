@@ -69,6 +69,19 @@ else console.warn(outcome.error.code, outcome.error.hint);
 - Treat what the page returns as untrusted input, especially when `untrustedContentHint` is set, and ask the user
   before running tools with `consequentialHint`.
 
+## Upgrading from 0.2 to 0.3
+
+1. Update both the page script and the RPC client. Reload open pages and discard saved IDs.
+   A 0.2 page still generates the old IDs. A 0.3 remote treats errors from older peers without execution
+   information as `unknown` and sets `retriable` to false.
+2. Update typed consumer mocks with `onStateChange(listener)` and error fixtures with `error.execution`.
+   If you display the last tool list after disconnect, save it separately and disable its actions.
+3. Handle `tab-url-unavailable` in extension diagnostics. A hidden URL alone cannot establish missing permissions.
+4. Review automatic retries. A `channel-timeout` after dispatch now has `retriable: false`.
+
+Try the [two-shop checkout example](https://github.com/psrednicki/webmcp-consumer/blob/master/examples/minimal-extension/README.md#try-a-checkout-in-two-local-shops)
+to check cancellation and navigation locally without placing real orders.
+
 ## Approvals and consecutive calls
 
 Keep the original consumer, tool ID and input together while waiting for approval. Cancel pending approvals on
@@ -77,7 +90,6 @@ disconnect. Recheck the ID before a dependent call and execute by ID. Falling ba
 IDs are opaque strings. A new page-side instance gets fresh IDs, even on the same URL. Reconnecting to the same
 instance preserves IDs, including when a cached document survives. The same definition in a surviving frame can
 keep its ID across identical re-registrations. An ID cannot attest to the page's code or detect every iframe navigation.
-When upgrading from 0.2, update both peers and reload open pages. Discard stored IDs.
 
 A successful result tells you what the tool returned. The page can navigate or change its tools later.
 After `navigated`, pause dependent calls and check the target again. A child frame may have navigated while the
@@ -139,9 +151,10 @@ const [{ result }] = await chrome.scripting.executeScript({
 });
 ```
 
-Injecting the library twice is safe: a second `createWebMCP()` in the same frame returns the existing instance and
-reports `multiple-instances`. Your own script needs a guard if it adds listeners; see
-[on demand with `/rpc`](#on-demand-with-rpc).
+A second `createWebMCP()` in the same frame reuses a compatible instance and reports a `multiple-instances`
+warning. With an incompatible marker, the new consumer reports the same code as an error and
+`support.supported` is false. Reload the page with one library version.
+Guard your own listeners against repeated injection. See [on demand with `/rpc`](#on-demand-with-rpc).
 
 ### Registered at runtime with `chrome.scripting.registerContentScripts`
 
@@ -411,18 +424,18 @@ Every issue is `{ code, severity, message, hint, docs?, cause? }`. The full cata
 | `invalid-option` | core | A `createWebMCP()` option is invalid, e.g. a non-https `fromOrigins` entry. |
 | `no-tools` | core | The page exposes no tools (yet). Info. |
 | `cross-origin-hidden` | core | Cross-origin frames exist and their tools are hidden. Info. |
-| `multiple-instances` | core | `createWebMCP()` ran twice in one frame; the first instance is reused. |
-| `not-found` | execute | The tool is gone or its definition changed. Refresh the list. |
+| `multiple-instances` | core | A warning means reuse. An error means incompatible instances. Reload the page. |
+| `not-found` | execute | The tool is gone, changed or belongs to a different consumer. Refresh the list. |
 | `ambiguous-name` | execute | Several frames have a tool with this name. Run it by `id`. |
 | `invalid-input` | execute, `/validate` | The input is not a plain JSON object or array, a form tool refused a value, or `validateInput()` found a mismatch. The tool did not run. |
 | `tool-failed` | execute | The page's tool threw. Chrome logs its error in the page's console. |
 | `timeout` | execute | No answer within `timeoutMs`. The tool may still have run. |
-| `cancelled` | execute | `cancel()` or your `signal`. |
+| `cancelled` | core, execute, `/rpc` | The caller cancelled the call or destroyed the consumer. |
 | `invalid-state` | execute | The document is not active (e.g. in the back/forward cache). Retriable. |
 | `opaque-origin` | execute | Tools of a sandboxed frame cannot run. |
 | `unknown-error` | execute | Anything else. See `cause`. |
-| `no-receiver` | `/rpc` | Nothing serves the instance on the other side: no content script in the tab. |
-| `channel-timeout` | `/rpc` | The other side stopped answering. |
+| `no-receiver` | `/rpc` | No handshake response. Check whether the content script is running. |
+| `channel-timeout` | `/rpc` | The initial tool list or a call result did not arrive in time. Check `error.execution` before retrying a call. |
 | `channel-closed` | `/rpc` | The channel closed (navigation, tab closed, extension reloaded). |
 | `result-not-sent` | `/rpc` | The channel refused the result. The tool may have run. |
 | `protocol-mismatch` | `/rpc` | Different library versions on the two sides. Rebuild. |

@@ -149,8 +149,8 @@ Full catalog of codes and hints: [06-errors-and-diagnostics.md](06-errors-and-di
   `null` and an `AbortError` we did not cause → `navigated` (P31); 157's `UnknownError` → `tool-failed` (P33).
 - Listeners use `addEventListener` only — never `ontoolchange = …`, which would replace the page's or another
   consumer's handler.
-- Idempotent under repeated injection: one shared instance per frame (global marker). A second `createWebMCP()` returns
-  it and reports `multiple-instances`, naming any options that were ignored. `destroy()` ends the shared instance for
+- Idempotent under repeated injection: one shared instance per frame (global marker). A compatible second `createWebMCP()`
+  reuses it and reports `multiple-instances`, naming any options that were ignored. `destroy()` ends the shared instance for
   every holder; the next `createWebMCP()` creates a fresh one.
 - In the MAIN world a page polyfill could define `document.modelContext`; v1 neither detects nor supports that case.
   Page polyfills are invisible from the ISOLATED world.
