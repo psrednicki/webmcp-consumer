@@ -63,8 +63,8 @@ async function connect(id) {
   }
   const current = createRemoteWebMCP(portChannel(port));
   remote = current;
-  current.onToolsChange(() => current === remote && render());
-  current.onIssue(() => current === remote && render());
+  // A late list can recover the connection even after ready resolved with a timeout.
+  current.onStateChange(() => current === remote && render());
   await current.ready;
   if (current === remote) render();
 }
@@ -75,7 +75,6 @@ function render() {
     ? `${tools.length} tool${tools.length === 1 ? '' : 's'} on this page.`
     : `WebMCP is not usable here (${support.issue.code}). Try "Diagnose this tab".`;
   renderIssues(issues);
-  // After the channel closes, `tools` is still the last list of a page that is gone: do not offer it.
   renderTools(support.supported ? tools : []);
 }
 
@@ -116,7 +115,8 @@ function toolItem(tool) {
   const input = el('textarea', { rows: 3, value: '{}', ariaLabel: `Input for ${tool.name}` });
   const output = el('pre', { ariaLive: 'polite' });
   const run = el('button', { type: 'button' }, ['Run']);
-  run.addEventListener('click', () => runTool(tool, input.value, output, run));
+  const cancel = el('button', { type: 'button', hidden: true }, ['Cancel']);
+  run.addEventListener('click', () => runTool(tool, input.value, output, run, cancel));
   return el('li', { className: 'tool' }, [
     el('strong', {}, [tool.title || tool.name]),
     ...badges,
@@ -124,11 +124,12 @@ function toolItem(tool) {
     el('div', {}, [tool.description]),
     input,
     run,
+    cancel,
     output,
   ]);
 }
 
-async function runTool(tool, text, output, button) {
+async function runTool(tool, text, output, button, cancel) {
   let input;
   try {
     input = JSON.parse(text);
@@ -142,11 +143,22 @@ async function runTool(tool, text, output, button) {
   output.textContent = 'Running…';
   // Execute by id: if the page re-registered the tool meanwhile, this reports `not-found`
   // instead of running a different definition.
-  const result = await remote.execute(tool.id, input).result;
+  const call = remote.execute(tool.id, input);
+  cancel.hidden = false;
+  cancel.onclick = call.cancel;
+  const result = await call.result;
+  cancel.hidden = true;
+  cancel.onclick = null;
   button.disabled = false;
   if (result.status === 'success') output.textContent = JSON.stringify(result.data, null, 2);
   else if (result.status === 'navigated') output.textContent = 'The page navigated while the tool ran.';
-  else output.textContent = `${result.error.code}: ${result.error.message}\n\n${result.error.hint}`;
+  else {
+    const execution =
+      result.error.execution === 'not-started'
+        ? 'The tool did not run.'
+        : 'The tool may have run. Check the page before retrying.';
+    output.textContent = `${result.error.code}: ${result.error.message}\n\n${execution}\n${result.error.hint}`;
+  }
 }
 
 $('diagnose').addEventListener('click', async () => {
