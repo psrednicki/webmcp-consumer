@@ -19,18 +19,18 @@ test('lists the tools of a page as plain JSON', async ({ page }, testInfo) => {
   expect(out.issues).toEqual([]);
   expect(out.roundTrip).toEqual(out.tools);
   expect(out.tools.map((t) => t.id)).toEqual([
-    '0:add:1',
-    '0:bare:1',
-    '0:debug_dump:1',
-    '0:echo:1',
-    '0:navigate:1',
-    '0:result_of:1',
-    '0:slow:1',
-    '0:throws:1',
+    expect.stringMatching(/:0:add:1$/),
+    expect.stringMatching(/:0:bare:1$/),
+    expect.stringMatching(/:0:debug_dump:1$/),
+    expect.stringMatching(/:0:echo:1$/),
+    expect.stringMatching(/:0:navigate:1$/),
+    expect.stringMatching(/:0:result_of:1$/),
+    expect.stringMatching(/:0:slow:1$/),
+    expect.stringMatching(/:0:throws:1$/),
   ]);
   const byName = Object.fromEntries(out.tools.map((t) => [t.name, t]));
   expect(byName.add).toEqual({
-    id: '0:add:1',
+    id: expect.stringMatching(/:0:add:1$/),
     name: 'add',
     title: 'Add numbers',
     description: 'Adds a and b.',
@@ -49,7 +49,7 @@ test('lists the tools of a page as plain JSON', async ({ page }, testInfo) => {
   });
   // No title, schema or annotations: omitted or defaulted on every Chrome version.
   expect(byName.bare).toEqual({
-    id: '0:bare:1',
+    id: expect.stringMatching(/:0:bare:1$/),
     name: 'bare',
     description: 'No title, no schema, no annotations.',
     annotations: { readOnlyHint: false, untrustedContentHint: false, consequentialHint: false, debugging: false },
@@ -98,9 +98,9 @@ test('tracks added, removed and changed tools', async ({ page }) => {
     return { events, stale, current };
   });
   expect(out.events).toEqual([
-    { added: ['0:extra:1'], removed: [], changed: [] },
-    { added: [], removed: [], changed: [['0:extra:1', '0:extra:2']] },
-    { added: [], removed: ['0:extra:2'], changed: [] },
+    { added: [expect.stringMatching(/:0:extra:1$/)], removed: [], changed: [] },
+    { added: [], removed: [], changed: [[expect.stringMatching(/:0:extra:1$/), expect.stringMatching(/:0:extra:2$/)]] },
+    { added: [], removed: [expect.stringMatching(/:0:extra:2$/)], changed: [] },
   ]);
   expect(out.stale).toMatchObject({ status: 'error', error: { code: 'not-found' } });
   expect(out.current).toEqual({ status: 'success', data: 'v2', raw: 'v2' });
@@ -145,8 +145,8 @@ test('lists same-origin iframe tools with frame-scoped ids and resolves names', 
   });
   expect(out.count).toBe(18);
   expect(out.shared).toEqual([
-    ['0:shared_name:1', true],
-    ['1:shared_name:1', false],
+    [expect.stringMatching(/:0:shared_name:1$/), true],
+    [expect.stringMatching(/:1:shared_name:1$/), false],
   ]);
   expect(out.byName).toMatchObject({ status: 'success', data: { from: 'top' } });
   expect(out.byId).toMatchObject({ status: 'success', data: { from: `${ORIGIN}/frame-tools.html?prefix=frame_` } });
@@ -241,4 +241,26 @@ test('a second injection reuses the instance and warns', async ({ page }) => {
   expect(out.same).toBe(true);
   expect(out.issue?.severity).toBe('warning');
   expect(out.issue?.hint).toMatch(/ignored: `scope`$/);
+});
+
+test('a replacement document refuses an id approved on the previous page', async ({ page }) => {
+  const visit = async (shop: string) => {
+    await page.goto(`${ORIGIN}/imperative.html?shop=${shop}`);
+    await pageReady(page);
+    await injectLibrary(page);
+    return page.evaluate(async () => {
+      window.webmcp = window.WebMCPConsumer.createWebMCP();
+      await window.webmcp.ready;
+      return window.webmcp.tools.find((t) => t.name === 'echo')?.id ?? '';
+    });
+  };
+  const id = await visit('a');
+  expect(id).toBeTruthy();
+  const current = await visit('b');
+  expect(current).toBeTruthy();
+  expect(current).not.toBe(id);
+  expect(await page.evaluate((old) => window.webmcp.execute(old).result, id)).toMatchObject({
+    status: 'error',
+    error: { code: 'not-found', execution: 'not-started' },
+  });
 });

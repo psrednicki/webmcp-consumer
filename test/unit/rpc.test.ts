@@ -118,7 +118,10 @@ describe('createRemoteWebMCP over exposeWebMCP', () => {
     expect(remote.support).toEqual({ supported: true });
     expect(remote.issues).toEqual([]);
     expect(remote.tools).toEqual(webmcp.tools);
-    expect(remote.tools.map((t) => t.id)).toEqual(['0:echo:1', '0:slow:1']);
+    expect(remote.tools.map((t) => t.id)).toEqual([
+      expect.stringMatching(/:0:echo:1$/),
+      expect.stringMatching(/:0:slow:1$/),
+    ]);
     expect(Object.isFrozen(remote.tools[0])).toBe(true);
     expect('getNativeTool' in remote).toBe(false);
   });
@@ -139,7 +142,7 @@ describe('createRemoteWebMCP over exposeWebMCP', () => {
       data: { q: 'shoes' },
       raw: '{"q":"shoes"}',
     });
-    await expect(remote.execute('0:echo:1', [1, 2]).result).resolves.toMatchObject({ data: [1, 2] });
+    await expect(remote.execute(remote.tools[0]?.id ?? '', [1, 2]).result).resolves.toMatchObject({ data: [1, 2] });
     await expect(remote.execute('nope').result).resolves.toMatchObject({ error: { code: 'not-found' } });
   });
 
@@ -158,7 +161,11 @@ describe('createRemoteWebMCP over exposeWebMCP', () => {
     remote.onToolsChange((e) => events.push(e));
     fake.register({ name: 'late', description: 'Late' });
     await vi.waitFor(() => expect(events).toHaveLength(1));
-    expect(events[0]).toMatchObject({ added: [{ id: '0:late:1', name: 'late' }], removed: [], changed: [] });
+    expect(events[0]).toMatchObject({
+      added: [{ id: expect.stringMatching(/:0:late:1$/), name: 'late' }],
+      removed: [],
+      changed: [],
+    });
     expect(remote.tools.map((t) => t.name)).toEqual(['late']);
     expect(remote.issues).toEqual([]);
   });

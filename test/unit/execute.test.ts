@@ -248,7 +248,7 @@ describe('execute', () => {
   it('reports an unknown name and id as not-found', async () => {
     const webmcp = await setup();
     expect(await run(webmcp.execute('missing').result)).toMatchObject({ error: { code: 'not-found' } });
-    expect(await run(webmcp.execute('0:missing:1').result)).toMatchObject({ error: { code: 'not-found' } });
+    expect(await run(webmcp.execute('old:missing:1').result)).toMatchObject({ error: { code: 'not-found' } });
   });
 
   it('resolves a name to the local tool first, else the only match, else ambiguous-name', async () => {
@@ -262,8 +262,10 @@ describe('execute', () => {
     expect(await run(webmcp.execute('remote').result)).toMatchObject({ raw: 'remote' });
     const ambiguous = await run(webmcp.execute('twin').result);
     expect(ambiguous).toMatchObject({ error: { code: 'ambiguous-name' } });
-    if (ambiguous.status === 'error') expect(ambiguous.error.hint).toMatch(/Call it by id: 1:twin:1, 2:twin:1$/);
-    expect(await run(webmcp.execute('2:twin:1').result)).toMatchObject({ raw: 'b' });
+    if (ambiguous.status === 'error') expect(ambiguous.error.hint).toMatch(/Call it by id: .+:1:twin:1, .+:2:twin:1$/);
+    expect(await run(webmcp.execute(webmcp.tools.filter((t) => t.name === 'twin')[1]?.id ?? '').result)).toMatchObject({
+      raw: 'b',
+    });
   });
 
   it('retries once after NotFoundError when the definition is unchanged', async () => {

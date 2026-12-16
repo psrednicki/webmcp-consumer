@@ -28,7 +28,7 @@ describe('createWebMCP', () => {
     await flush(60);
     expect(ready).toBe(true);
     expect(webmcp.support).toEqual({ supported: true });
-    expect(webmcp.tools.map((t) => t.id)).toEqual(['0:a:1']);
+    expect(webmcp.tools.map((t) => t.id)).toEqual([expect.stringMatching(/:0:a:1$/)]);
     expect(webmcp.issues).toEqual([]);
   });
 
@@ -71,9 +71,11 @@ describe('createWebMCP', () => {
     await flush();
     expect(listener).toHaveBeenCalledTimes(1);
     const event = listener.mock.calls[0]?.[0];
-    expect(event.added.map((t: { id: string }) => t.id)).toEqual(['0:add:1']);
-    expect(event.removed.map((t: { id: string }) => t.id)).toEqual(['0:drop:1']);
-    expect(event.changed.map((c: { after: { id: string } }) => c.after.id)).toEqual(['0:edit:2']);
+    expect(event.added.map((t: { id: string }) => t.id)).toEqual([expect.stringMatching(/:0:add:1$/)]);
+    expect(event.removed.map((t: { id: string }) => t.id)).toEqual([expect.stringMatching(/:0:drop:1$/)]);
+    expect(event.changed.map((c: { after: { id: string } }) => c.after.id)).toEqual([
+      expect.stringMatching(/:0:edit:2$/),
+    ]);
     expect(event.tools).toEqual(webmcp.tools);
   });
 
@@ -238,12 +240,13 @@ describe('createWebMCP', () => {
     fake.register({ name: 't', description: 'v1' });
     const webmcp = createWebMCP();
     await flush();
-    const native = webmcp.getNativeTool('0:t:1');
+    const id = webmcp.tools[0]?.id ?? '';
+    const native = webmcp.getNativeTool(id);
     expect(native?.name).toBe('t');
     fake.register({ name: 't', description: 'v2' });
     await flush();
-    expect(webmcp.getNativeTool('0:t:1')).toBeUndefined();
-    expect(webmcp.getNativeTool('0:t:2')?.description).toBe('v2');
+    expect(webmcp.getNativeTool(id)).toBeUndefined();
+    expect(webmcp.getNativeTool(webmcp.tools[0]?.id ?? '')?.description).toBe('v2');
   });
 
   it('logs each issue once in debug mode', async () => {

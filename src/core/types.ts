@@ -128,7 +128,7 @@ export type Support = { supported: true } | { supported: false; issue: WebMCPIss
  * ```
  */
 export type ToolDescriptor = {
-  /** Frame + name + definition version, e.g. `"0:search:1"`. Opaque: do not parse it. */
+  /** Instance + frame + name + definition version. Opaque: do not parse it. */
   id: string;
   name: string;
   /** Omitted when the page gave none. */
