@@ -63,11 +63,41 @@ else console.warn(outcome.error.code, outcome.error.hint);
   `annotations` (`readOnlyHint`, `untrustedContentHint`, `consequentialHint`, `debugging`), `origin`, `local`.
 - `execute(idOrName, input, options)` returns `{ result, cancel }`. `result` never rejects: it resolves to
   `success` (`data` is the parsed result, `raw` the string the browser returned), `navigated`, or `error`
-  (an issue plus `retriable`).
-- A tool `id` includes the frame, the name and a definition version. Running a stale `id` gives `not-found` instead of
+  (an issue plus `execution` and `retriable`).
+- A tool `id` includes a random consumer namespace, the frame, the name and a definition version. Running a stale `id` gives `not-found` instead of
   silently running a tool whose definition changed. Running by `name` uses the current definition.
 - Treat what the page returns as untrusted input, especially when `untrustedContentHint` is set, and ask the user
   before running tools with `consequentialHint`.
+
+## Upgrading from 0.2 to 0.3
+
+1. Update both the page script and the RPC client. Reload open pages and discard saved IDs.
+   A 0.2 page still generates the old IDs. A 0.3 remote treats errors from older peers without execution
+   information as `unknown` and sets `retriable` to false.
+2. Update typed consumer mocks with `onStateChange(listener)` and error fixtures with `error.execution`.
+   If you display the last tool list after disconnect, save it separately and disable its actions.
+3. Handle `tab-url-unavailable` in extension diagnostics. A hidden URL alone cannot establish missing permissions.
+4. Review automatic retries. A `channel-timeout` after dispatch now has `retriable: false`.
+
+Try the [two-shop checkout example](https://github.com/psrednicki/webmcp-consumer/blob/master/examples/minimal-extension/README.md#try-a-checkout-in-two-local-shops)
+to check cancellation and navigation locally without placing real orders.
+
+## Approvals and consecutive calls
+
+Keep the original consumer, tool ID and input together while waiting for approval. Cancel pending approvals on
+disconnect. Recheck the ID before a dependent call and execute by ID. Falling back to a name can select a different tool.
+
+IDs are opaque strings. A new page-side instance gets fresh IDs, even on the same URL. Reconnecting to the same
+instance preserves IDs, including when a cached document survives. The same definition in a surviving frame can
+keep its ID across identical re-registrations. An ID cannot attest to the page's code or detect every iframe navigation.
+
+A successful result tells you what the tool returned. The page can navigate or change its tools later.
+After `navigated`, pause dependent calls and check the target again. A child frame may have navigated while the
+parent remains available. Rebuild model definitions from the current list after changes. A quiet interval cannot
+guarantee that a page is finished updating.
+
+On errors, `error.execution === 'not-started'` rules out execution. With `'unknown'` or `navigated`, check the
+actual outcome before retrying. Cancellation cannot undo side effects. See the [retry table](https://github.com/psrednicki/webmcp-consumer/blob/master/docs/06-errors-and-diagnostics.md#execution-certainty).
 
 ## Integration recipes
 
@@ -121,9 +151,10 @@ const [{ result }] = await chrome.scripting.executeScript({
 });
 ```
 
-Injecting the library twice is safe: a second `createWebMCP()` in the same frame returns the existing instance and
-reports `multiple-instances`. Your own script needs a guard if it adds listeners; see
-[on demand with `/rpc`](#on-demand-with-rpc).
+A second `createWebMCP()` in the same frame reuses a compatible instance and reports a `multiple-instances`
+warning. With an incompatible marker, the new consumer reports the same code as an error and
+`support.supported` is false. Reload the page with one library version.
+Guard your own listeners against repeated injection. See [on demand with `/rpc`](#on-demand-with-rpc).
 
 ### Registered at runtime with `chrome.scripting.registerContentScripts`
 
@@ -186,7 +217,21 @@ const outcome = await remote.execute('search', { query: 'shoes' }).result;
 ```
 
 The remote instance has the same API as `createWebMCP()` except `getNativeTool()`. If nothing answers, it reports
-`no-receiver`; if the port closes, `channel-closed`, and `tools` keeps the last list it got.
+`no-receiver`; if the port closes, `channel-closed`, and clears the tool list.
+
+Subscribe before awaiting readiness to catch late recovery, including recovery with an empty list.
+
+```js
+const update = () => render(remote.support, remote.tools, remote.issues);
+const unsubscribe = remote.onStateChange(update);
+await remote.ready;
+// Call unsubscribe() when the view goes away.
+```
+
+`ready` resolves once, even on handshake timeout. The listener runs on initial readiness and subsequent changes to
+support, tools or issues. It also runs on shutdown. Subscribing to an existing instance has no immediate replay,
+so call `update()` once yourself in that case. Destroying a consumer clears tools and sets support to false with
+`cancelled`. A timeout can recover on the same open channel. Calls already settled stay settled.
 
 A remote does not reconnect by itself. When the page reloads or navigates, or goes into the back/forward cache, Chrome
 closes the port. Let the content script announce itself, and create a new port and remote each time it does:
@@ -208,7 +253,7 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
 });
 ```
 
-Here `connect(tabId)` is your function with the side-panel code above. The [example](examples/minimal-extension/README.md) does
+Here `connect(tabId)` is your function with the side-panel code above. The [example](https://github.com/psrednicki/webmcp-consumer/blob/master/examples/minimal-extension/README.md) does
 all of this.
 
 ### On demand with `/rpc`
@@ -319,8 +364,10 @@ async function ask(question) {
   `'json-schema'`. It rewrites names the format does not allow (`shop.search` → `shop_search`), gives a repeated name a
   suffix (`search_2`) and fills a missing `inputSchema`. Always run a call by `idByName[name]`: by name, a tool of
   another frame would lose to the local one.
-- Names and ids belong to one list. After a navigation or a tool change, old ids give `not-found`; build new
-  definitions for the next conversation.
+- Keep the mapping that accompanied the model request. Refresh definitions for subsequent requests.
+- Conversion does not resolve references or guarantee provider acceptance. A missing `$ref` target can invalidate
+  a whole request. Inspect the final schema before submitting it, especially when root keywords moved into the
+  description. Exclude incompatible tools and their mappings. Keep the original schema for input validation.
 - `needsConfirmation(tool, { allow })` is `false` for `readOnlyHint` tools and for those your `allow(tool)` accepts
   (for example "always allow on this site"). Tools with `consequentialHint` always need a confirmation. These hints come
   from the page, so a hostile page can lie.
@@ -351,18 +398,20 @@ if (issue) return issue.message;
 - It also returns `null` when there is nothing to check against: the tool has no `inputSchema`, or the page's schema is
   broken. The page can still refuse the input.
 - The message can quote the page's schema, so treat it as untrusted text.
-- The page's schema can contain slow regular expressions. They run where you call `validateInput()`.
+- Validation runs synchronously. Repeated references under `allOf` can multiply work even in small schemas.
+  Slow patterns and large inputs can also block the caller. For untrusted pages, use a
+  [disposable worker](https://github.com/psrednicki/webmcp-consumer/blob/master/docs/04-architecture.md#isolating-validation).
 
 ## Example
 
-[`examples/minimal-extension`](examples/minimal-extension/README.md): a content script with `createWebMCP()` and
+[`examples/minimal-extension`](https://github.com/psrednicki/webmcp-consumer/blob/master/examples/minimal-extension/README.md): a content script with `createWebMCP()` and
 `exposeWebMCP()`, and a side panel that lists the tools, runs them and calls `diagnoseTab()`. Its README gets it
 running in a few minutes.
 
 ## Issue codes
 
 Every issue is `{ code, severity, message, hint, docs?, cause? }`. The full catalog with hints is in
-[docs/06-errors-and-diagnostics.md](docs/06-errors-and-diagnostics.md).
+[docs/06-errors-and-diagnostics.md](https://github.com/psrednicki/webmcp-consumer/blob/master/docs/06-errors-and-diagnostics.md).
 
 | Code | Raised by | Means |
 |---|---|---|
@@ -375,21 +424,22 @@ Every issue is `{ code, severity, message, hint, docs?, cause? }`. The full cata
 | `invalid-option` | core | A `createWebMCP()` option is invalid, e.g. a non-https `fromOrigins` entry. |
 | `no-tools` | core | The page exposes no tools (yet). Info. |
 | `cross-origin-hidden` | core | Cross-origin frames exist and their tools are hidden. Info. |
-| `multiple-instances` | core | `createWebMCP()` ran twice in one frame; the first instance is reused. |
-| `not-found` | execute | The tool is gone or its definition changed. Refresh the list. |
+| `multiple-instances` | core | A warning means reuse. An error means incompatible instances. Reload the page. |
+| `not-found` | execute | The tool is gone, changed or belongs to a different consumer. Refresh the list. |
 | `ambiguous-name` | execute | Several frames have a tool with this name. Run it by `id`. |
 | `invalid-input` | execute, `/validate` | The input is not a plain JSON object or array, a form tool refused a value, or `validateInput()` found a mismatch. The tool did not run. |
 | `tool-failed` | execute | The page's tool threw. Chrome logs its error in the page's console. |
 | `timeout` | execute | No answer within `timeoutMs`. The tool may still have run. |
-| `cancelled` | execute | `cancel()` or your `signal`. |
+| `cancelled` | core, execute, `/rpc` | The caller cancelled the call or destroyed the consumer. |
 | `invalid-state` | execute | The document is not active (e.g. in the back/forward cache). Retriable. |
 | `opaque-origin` | execute | Tools of a sandboxed frame cannot run. |
 | `unknown-error` | execute | Anything else. See `cause`. |
-| `no-receiver` | `/rpc` | Nothing serves the instance on the other side: no content script in the tab. |
-| `channel-timeout` | `/rpc` | The other side stopped answering. |
+| `no-receiver` | `/rpc` | No handshake response. Check whether the content script is running. |
+| `channel-timeout` | `/rpc` | The initial tool list or a call result did not arrive in time. Check `error.execution` before retrying a call. |
 | `channel-closed` | `/rpc` | The channel closed (navigation, tab closed, extension reloaded). |
-| `result-not-sent` | `/rpc` | The tool ran, but its result is too large for the channel (64 MiB for a `Port`). |
+| `result-not-sent` | `/rpc` | The channel refused the result. The tool may have run. |
 | `protocol-mismatch` | `/rpc` | Different library versions on the two sides. Rebuild. |
+| `tab-url-unavailable` | `/extension` | Chrome hid the URL or the page is still loading. Check site access on a regular web page. |
 | `missing-host-permission` | `/extension` | No host permission for the tab's URL. |
 | `restricted-url` | `/extension` | Extensions cannot access this page (`chrome://`, the Web Store, the PDF viewer…). |
 | `file-access-disabled` | `/extension` | A `file://` tab without "Allow access to file URLs". |
@@ -428,18 +478,18 @@ page). Over `/rpc`, the port closes too.
 | Document | Contents |
 |---|---|
 | [API reference](https://psrednicki.github.io/webmcp-consumer/) | Every export with examples, generated from `master` |
-| [docs/01-webmcp-api.md](docs/01-webmcp-api.md) | WebMCP: page and consumer API, events, errors, Chrome version matrix |
-| [docs/02-chrome-extension-platform.md](docs/02-chrome-extension-platform.md) | Notes for integrators (MV3: scripting, activeTab, tabs, CSP, service worker, testing) |
-| [docs/03-landscape.md](docs/03-landscape.md) | Existing solutions and the niche |
-| [docs/04-architecture.md](docs/04-architecture.md) | Scope, API, tool ids, the optional subpaths |
-| [docs/05-decisions-and-questions.md](docs/05-decisions-and-questions.md) | Decisions, spikes, roadmap |
-| [docs/06-errors-and-diagnostics.md](docs/06-errors-and-diagnostics.md) | Issue catalog with hints, `diagnoseTab`, `explainChromeError` |
-| [docs/07-types.md](docs/07-types.md) | Public types and how they relate to `webmcp-types` |
-| [docs/08-implementation-plan.md](docs/08-implementation-plan.md) | Implementation plan |
+| [docs/01-webmcp-api.md](https://github.com/psrednicki/webmcp-consumer/blob/master/docs/01-webmcp-api.md) | WebMCP: page and consumer API, events, errors, Chrome version matrix |
+| [docs/02-chrome-extension-platform.md](https://github.com/psrednicki/webmcp-consumer/blob/master/docs/02-chrome-extension-platform.md) | Notes for integrators (MV3: scripting, activeTab, tabs, CSP, service worker, testing) |
+| [docs/03-landscape.md](https://github.com/psrednicki/webmcp-consumer/blob/master/docs/03-landscape.md) | Existing solutions and the niche |
+| [docs/04-architecture.md](https://github.com/psrednicki/webmcp-consumer/blob/master/docs/04-architecture.md) | Scope, API, tool ids, the optional subpaths |
+| [docs/05-decisions-and-questions.md](https://github.com/psrednicki/webmcp-consumer/blob/master/docs/05-decisions-and-questions.md) | Decisions, spikes, roadmap |
+| [docs/06-errors-and-diagnostics.md](https://github.com/psrednicki/webmcp-consumer/blob/master/docs/06-errors-and-diagnostics.md) | Issue catalog with hints, `diagnoseTab`, `explainChromeError` |
+| [docs/07-types.md](https://github.com/psrednicki/webmcp-consumer/blob/master/docs/07-types.md) | Public types and how they relate to `webmcp-types` |
+| [docs/08-implementation-plan.md](https://github.com/psrednicki/webmcp-consumer/blob/master/docs/08-implementation-plan.md) | Implementation plan |
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY.md).
+See [CONTRIBUTING.md](https://github.com/psrednicki/webmcp-consumer/blob/master/CONTRIBUTING.md). Security reports: [SECURITY.md](https://github.com/psrednicki/webmcp-consumer/blob/master/SECURITY.md).
 
 ## License
 

@@ -141,7 +141,7 @@ function report(issues: WebMCPIssue[], chromeVersion: number, url?: string): Dia
  * `chrome.permissions.contains` and probes with `chrome.scripting.executeScript({ func })` that only read the
  * library's global marker in the tab and, when the library found no WebMCP, whether the page itself has it. It never injects the library, changes permissions or sends messages.
  *
- * Checks run cheapest first: tab URL (`missing-host-permission` when the extension cannot read it), `restricted-url`,
+ * Checks run cheapest first: tab URL (`tab-url-unavailable` when the extension cannot read it), `restricted-url`,
  * `file-access-disabled`, the manifest (`missing-permission`, `missing-host-permission`,
  * `content-script-not-matching`, `min-chrome-version`), granted permissions (`host-permission-not-granted`), then the
  * probe (`library-not-loaded`, the core `support` issue, `content-script-too-early`, `protocol-mismatch`). The probe runs only when nothing
@@ -180,11 +180,7 @@ export async function diagnoseTab(tabId: number): Promise<DiagnoseReport> {
   const manifest = chrome.runtime.getManifest() as Manifest;
   const rawUrl = tab.url || tab.pendingUrl;
   if (!rawUrl) {
-    issues.push(
-      createExtensionIssue('missing-host-permission', {
-        message: "Cannot read this tab's URL: the extension has no host permission for it.",
-      }),
-    );
+    issues.push(createExtensionIssue('tab-url-unavailable'));
     manifestBasics(manifest, issues);
     return report(issues, chromeVersion);
   }

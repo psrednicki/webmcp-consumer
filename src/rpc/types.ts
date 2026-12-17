@@ -49,15 +49,15 @@ export type Channel = {
 /**
  * The consumer API on the other side of a {@link Channel}: the core {@link WebMCPConsumer} without
  * `getNativeTool` (native `Tool` objects never leave the page). `support`, `issues` and `tools` are snapshots sent
- * by the other side, filled once `ready` resolves; `execute`, `cancel` and the listeners go over the channel.
- * `destroy()` ends this remote only; the page-side instance keeps running.
+ * by the other side. After a handshake timeout, a late snapshot can restore support even with zero tools.
+ * Observe recovery with `onStateChange`. Channel closure and `destroy()` clear the remote tool list.
+ * Destroying the remote leaves the page-side instance running.
  *
  * @example
  * ```ts
  * const remote: RemoteWebMCPConsumer = createRemoteWebMCP(channel);
+ * const off = remote.onStateChange(() => render(remote.support, remote.tools, remote.issues));
  * await remote.ready;
- * if (!remote.support.supported) console.warn(remote.support.issue.hint);
- * remote.onToolsChange(({ tools }) => render(tools));
  * const result = await remote.execute('search', { query: 'shoes' }).result;
  * ```
  */

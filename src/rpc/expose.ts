@@ -42,10 +42,13 @@ export function exposeWebMCP(webmcp: RemoteWebMCPConsumer, channel: Channel): ()
   const calls = new Map<number, ToolCall>();
   let stopped = false;
 
+  let lastIssues: string | undefined;
   const send = (body: RpcBody): void => {
     if (stopped) return;
     try {
       channel.send(message(body));
+      if (body.type === 'ready' || (lastIssues !== undefined && 'issues' in body))
+        lastIssues = JSON.stringify(body.issues);
     } catch {
       // The channel is gone; `onClose`, if supplied, cleans up.
     }
@@ -129,6 +132,10 @@ export function exposeWebMCP(webmcp: RemoteWebMCPConsumer, channel: Channel): ()
     channel.onMessage(onMessage),
     webmcp.onToolsChange((event) => send({ type: 'tools', event, issues: webmcp.issues })),
     webmcp.onIssue((issue) => send({ type: 'issue', issue, support: webmcp.support, issues: webmcp.issues })),
+    // An issue can disappear without a tool diff or a new issue. Reuse the v1 snapshot.
+    webmcp.onStateChange(() => {
+      if (lastIssues !== undefined && lastIssues !== JSON.stringify(webmcp.issues)) sendReady();
+    }),
     webmcp.onActivity((event) => send({ type: 'activity', event })),
   ];
   globalThis.addEventListener?.('pagehide', onPageHide);

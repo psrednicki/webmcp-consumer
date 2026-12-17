@@ -39,6 +39,7 @@ const ALL_CODES: Record<IssueCode, 'core' | 'rpc' | 'extension'> = {
   'channel-timeout': 'rpc',
   'channel-closed': 'rpc',
   'protocol-mismatch': 'rpc',
+  'tab-url-unavailable': 'extension',
   'missing-host-permission': 'extension',
   'restricted-url': 'extension',
   'file-access-disabled': 'extension',
@@ -68,8 +69,7 @@ const EXPECTED_HINTS: Record<CoreIssueCode, string> = {
   'cross-origin-hidden': 'Cross-origin tools need `fromOrigins`, `exposedTo` on the page and `allow="tools"`.',
   'multiple-instances':
     'The library was injected more than once. Reusing the existing instance; options of the second call were ignored:',
-  'not-found':
-    'The tool is gone or its definition changed (unregistered, re-registered or the page reloaded). Refresh the list.',
+  'not-found': 'Refresh the list. The tool changed or belongs to another instance.',
   'ambiguous-name': 'Several frames expose a tool with this name. Call it by id:',
   'invalid-input':
     "Pass a plain JSON object or array that matches the tool's `inputSchema`. For a form tool, `format` can be a regular expression the value must match (e.g. `14:30` for a time field).",
@@ -91,12 +91,14 @@ const EXPECTED_RPC_HINTS: Record<RpcIssueCode, string> = {
   'channel-closed':
     'The other side went away (navigation, tab closed, extension reloaded). The tool may have run; refresh the list before retrying.',
   'result-not-sent':
-    'The result is probably too large: Chrome limits an extension message to 64 MiB. The tool has run, so check before retrying. Ask it for less data, or use the result in the content script.',
+    'The result is probably too large: Chrome limits an extension message to 64 MiB. The tool may have run, so check before retrying. Ask it for less data, or use the result in the content script.',
   'protocol-mismatch': 'Different library versions in the content script and the panel. Rebuild the extension.',
 };
 
 /** The exact hint of every `/extension` code (docs/06 `/extension` catalog). */
 const EXPECTED_EXTENSION_HINTS: Record<ExtensionIssueCode, string> = {
+  'tab-url-unavailable':
+    'Check site access and retry on a regular web page after it loads. Browser pages can remain inaccessible even with broad host permissions.',
   'missing-host-permission': 'Add a matching `host_permissions` entry to the manifest or use `activeTab`.',
   'restricted-url':
     'Extensions cannot access this page (`chrome://` and other browser pages, other extensions, the Chrome Web Store, `view-source:`, the PDF viewer). Use a regular web page.',

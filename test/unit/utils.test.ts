@@ -148,6 +148,12 @@ describe('toToolDefinitions: schemas', () => {
   };
   const empty = { type: 'object', properties: {} };
 
+  it('passes unresolved references through without mutating the source', () => {
+    const source = Object.freeze({ $ref: '#/$defs/missing' });
+    expect(schemaOf(source, 'openai')).toMatchObject(source);
+    expect(Object.keys(source)).toEqual(['$ref']);
+  });
+
   it('fills a missing schema in every format', () => {
     for (const format of FORMATS) expect(schemaOf(undefined, format)).toEqual(empty);
   });
@@ -248,7 +254,14 @@ describe('truncate', () => {
     expect(truncate({ status: 'navigated' })).toContain('The page navigated');
     const error: ToolResult = {
       status: 'error',
-      error: { code: 'not-found', severity: 'error', message: 'Gone.', hint: 'Refresh the list.', retriable: false },
+      error: {
+        code: 'not-found',
+        severity: 'error',
+        message: 'Gone.',
+        hint: 'Refresh the list.',
+        execution: 'not-started',
+        retriable: false,
+      },
     };
     expect(truncate(error)).toBe('Error (not-found): Gone. Refresh the list.');
   });

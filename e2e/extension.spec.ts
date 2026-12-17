@@ -112,7 +112,7 @@ test('a host reached only by the content script → missing-host-permission warn
   expect(out.report.ok).toBe(true);
 });
 
-test('without the tabs permission the URL is unreadable → missing-host-permission', async ({ launchWithExtension }) => {
+test('without the tabs permission the URL is unreadable → tab-url-unavailable', async ({ launchWithExtension }) => {
   const path = await prepareCoreExtension((manifest) => ({ ...manifest, permissions: ['scripting'] }));
   const { context, serviceWorker } = await launchWithExtension({ path });
   const page = await context.newPage();
@@ -121,7 +121,7 @@ test('without the tabs permission the URL is unreadable → missing-host-permiss
 
   const report = await diagnose(serviceWorker, 'unreadable');
   expect(report.url).toBeUndefined();
-  expect(codes(report)).toEqual(['missing-host-permission']);
+  expect(codes(report)).toEqual(['tab-url-unavailable']);
   expect(report.issues[0]?.message).toContain("Cannot read this tab's URL");
 });
 

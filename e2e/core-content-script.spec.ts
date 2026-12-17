@@ -19,9 +19,9 @@ test('marks this frame’s tools as local in the ISOLATED world', async ({ launc
   const top = all.tools.filter((t) => t.name.startsWith('top_'));
   const frame = all.tools.filter((t) => t.name.startsWith('frame_'));
   expect(top).toHaveLength(8);
-  expect(top.every((t) => t.local && t.id.startsWith('0:'))).toBe(true);
+  expect(top.every((t) => t.local && t.id.includes(':0:'))).toBe(true);
   expect(frame).toHaveLength(8);
-  expect(frame.every((t) => !t.local && t.id.startsWith('1:'))).toBe(true);
+  expect(frame.every((t) => !t.local && t.id.includes(':1:'))).toBe(true);
 
   const local = await inContentScript<Listed>(page, 'list', { scope: 'local' });
   expect(local.tools.map((t) => t.name).sort()).toEqual([...top.map((t) => t.name), 'shared_name'].sort());

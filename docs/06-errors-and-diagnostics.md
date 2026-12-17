@@ -47,20 +47,36 @@ consulted; it only picks the hint when the API is missing.
 | `invalid-option` | `getTools` rejects with `SecurityError` (an origin in `fromOrigins` is not potentially trustworthy), or another option is invalid | "Check the `createWebMCP()` options: `fromOrigins` must list https (or localhost) origins." |
 | `no-tools` (info) | API works, list empty after `ready`; removed when tools appear | "The page exposes no tools, or is still registering them." |
 | `cross-origin-hidden` (info) | the page has cross-origin iframes and `fromOrigins` is empty | "Cross-origin tools need `fromOrigins`, `exposedTo` on the page and `allow=\"tools\"`." |
+| `multiple-instances` (error) | incompatible local marker | "Reload the page and inject one library version." |
 | `multiple-instances` (warning) | `createWebMCP()` called a second time in the same frame | "The library was injected more than once. Reusing the existing instance; options of the second call were ignored: …" |
 
 ## Catalog — execution (`execute`)
 
-`retriable` tells the client whether the same call may succeed if repeated as is.
+### Execution certainty
+
+Only `error.execution` describes whether the action could have started. The independent `retriable` flag recommends
+whether repeating the same call could help. Applications own retry and approval policies.
+
+| Outcome | Execution | Retry guidance |
+|---|---|---|
+| Invalid input, stale ID, ambiguous name, unsupported API or denied access | `not-started` | Correct the input, target or environment first |
+| Native inactive document | `not-started` | Retry when active |
+| Cancellation, timeout, destruction or closure before dispatch | `not-started` | Check the cause first. A handshake timeout allows retry after recovery |
+| Cancellation, timeout, destruction or closure after dispatch | `unknown` | Check for effects before trying again |
+| Failed send, lost result, tool failure, unexpected rejection or legacy RPC error | `unknown` | Reconcile the outcome first |
+| Navigation (`navigated`) | Separate status, effects possible | Recheck the target and outcome |
+
+A definitive rejection from the executing peer can establish `not-started` even after RPC dispatch. A send
+exception alone cannot establish that delivery failed. The page can still act after the caller stops waiting.
 
 | Code | Source | Retriable | Hint |
 |---|---|---|---|
-| `not-found` | `NotFoundError`, unknown name, or a stale `id` (the definition changed) | no | "The tool is gone or its definition changed (unregistered, re-registered or the page reloaded). Refresh the list." |
+| `not-found` | `NotFoundError`, unknown name, or a stale `id` (the definition changed) | no | "Refresh the list. The tool changed or belongs to another instance." |
 | `ambiguous-name` | several tools share the name and none of them is local | no | "Several frames expose a tool with this name. Call it by id: …" |
 | `invalid-input` | `TypeError` from `executeTool` (the input is not a JSON object or array, P34), `DataError` (a form tool refused the input, e.g. `14:30:00Z` for a time field; on Chrome 157 `UnknownError` → `tool-failed`, P33), or `validateInput()` from `/validate` (the input does not match `inputSchema`; `message` lists the problems). The tool did not run | no | `/validate`: "Fix the values listed in `message`, or send `message` back to the model so it can correct its call. The tool did not run." `execute`: "Pass a plain JSON object or array that matches the tool's `inputSchema`. For a form tool, `format` can be a regular expression the value must match (e.g. `14:30` for a time field)." |
 | `tool-failed` | `OperationError`; on Chrome 157 `UnknownError` (P33) | no | "The page's tool threw or returned a non-serializable result. Check the input against the tool's `inputSchema`. Chrome logs the tool's own error in the page's console." |
 | `timeout` | our timeout (`timeoutMs`, default 60 000) | no (it may have run, P20) | "The tool did not respond within `timeoutMs`. It may still have run; check before retrying." |
-| `cancelled` | `call.cancel()` or the caller's `signal` | no | "The call was cancelled by the caller." |
+| `cancelled` | `call.cancel()`, the caller's `signal` or consumer destruction | no | "The call was cancelled by the caller." |
 | `invalid-state` | `InvalidStateError` | yes | "The document is not active (e.g. in the bfcache). Retry when the page is active again." |
 | `permissions-policy` | `NotAllowedError` | no | same as in the core table |
 | `opaque-origin` | `NotSupportedError` | no | "Tools from an opaque origin (sandboxed iframe) cannot be executed." |
@@ -75,9 +91,9 @@ call was in flight (spike S12). The tool may have run; the client should refresh
 | Code | When | Retriable | Hint |
 |---|---|---|---|
 | `no-receiver` | no reply to `connect` within `channelTimeoutMs`, or the channel closed before any reply / Chrome: *"Receiving end does not exist"* | no | "`exposeWebMCP()` is not running on the other side. Usually: no content script in this tab (tab opened before the extension was installed, `matches` does not cover the URL, `run_at` too late)." |
-| `channel-timeout` | the other side answered `connect` but sent no tool list in time, or no result arrived within `timeoutMs + channelTimeoutMs` | yes | "The channel is not responding. Check whether the port was closed (navigation, service worker suspended)." |
+| `channel-timeout` | the other side answered `connect` but sent no tool list in time, or no result arrived within `timeoutMs + channelTimeoutMs` | only before dispatch | "The channel is not responding. Check whether the port was closed (navigation, service worker suspended)." |
 | `channel-closed` | the channel closed (`Channel.onClose`) while calls were in flight | no | "The other side went away (navigation, tab closed, extension reloaded). The tool may have run; refresh the list before retrying." |
-| `result-not-sent` | the channel refused the result of a call (e.g. a `chrome.runtime.Port` message over 64 MiB); the channel stays usable | no | "The result is probably too large: Chrome limits an extension message to 64 MiB. The tool has run, so check before retrying. Ask it for less data, or use the result in the content script." |
+| `result-not-sent` | the channel refused the result of a call (e.g. a `chrome.runtime.Port` message over 64 MiB); the channel stays usable | no | "The result is probably too large: Chrome limits an extension message to 64 MiB. The tool may have run, so check before retrying. Ask it for less data, or use the result in the content script." |
 | `protocol-mismatch` | a message with another protocol version (`v`) arrived | no | "Different library versions in the content script and the panel. Rebuild the extension." |
 
 ## Catalog — `/extension` (`diagnoseTab(tabId)`, `explainChromeError(err)`)
@@ -88,7 +104,8 @@ that reads the library's global marker and whether the page has WebMCP). It neve
 
 | Code | Severity | When | Hint |
 |---|---|---|---|
-| `missing-host-permission` | error (warning when only a content script covers the page) | the tab's URL cannot be read, no `host_permissions` / `optional_host_permissions` / `activeTab` covers it, or Chrome says so | "Add a matching `host_permissions` entry to the manifest or use `activeTab`." plus the entry for the tab's origin, e.g. `"host_permissions": ["https://shop.example/*"]` |
+| `tab-url-unavailable` | error | Chrome exposes neither URL | "Check site access and retry on a regular web page after it loads. Browser pages can remain inaccessible even with broad host permissions." |
+| `missing-host-permission` | error (warning when only a content script covers the page) | no `host_permissions` / `optional_host_permissions` / `activeTab` covers it, or Chrome says so | "Add a matching `host_permissions` entry to the manifest or use `activeTab`." plus the entry for the tab's origin, e.g. `"host_permissions": ["https://shop.example/*"]` |
 | `restricted-url` | error | `chrome://` and other browser schemes, other extensions, the Chrome Web Store, `view-source:`, a path ending in `.pdf` | "Extensions cannot access this page (`chrome://` and other browser pages, other extensions, the Chrome Web Store, `view-source:`, the PDF viewer). Use a regular web page." |
 | `file-access-disabled` | error | a `file://` tab and `isAllowedFileSchemeAccess()` is false | "Enable 'Allow access to file URLs' in the extension details (`chrome://extensions`)." |
 | `missing-permission` | warning | no `scripting` in `permissions` | "Add to manifest: `"permissions": ["scripting"]` (needed for programmatic injection and for the `diagnoseTab()` probe)." |
@@ -105,8 +122,7 @@ that reads the library's global marker and whether the page has WebMCP). It neve
 Checks run cheapest first. Each adds a `WebMCPIssue`:
 
 1. **Tab URL** (`chrome.tabs.get`, `url` or `pendingUrl`): set only with the `tabs` permission, a host permission
-   for the tab, or `activeTab`. No URL → `missing-host-permission` ("Cannot read this tab's URL: the extension has no
-   host permission for it."); the URL-based checks below and the probe are skipped. A closed tab → `tab-closed`.
+   for the tab, or `activeTab`. No URL means `tab-url-unavailable`. Chrome may hide restricted pages or withhold access. The URL-based checks below and the probe are skipped. A closed tab → `tab-closed`.
 2. **Restricted URL** → `restricted-url`; the remaining URL checks and the probe are skipped.
 3. **`file://`**: `chrome.extension.isAllowedFileSchemeAccess()` is false → `file-access-disabled`.
 4. **Manifest** (`chrome.runtime.getManifest()`):

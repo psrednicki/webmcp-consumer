@@ -132,10 +132,10 @@ describe('diagnoseTab', () => {
     expect(report.url).toBeUndefined();
   });
 
-  it('no URL → missing-host-permission, URL checks and probe skipped', async () => {
+  it('no URL → tab-url-unavailable, URL checks and probe skipped', async () => {
     const chrome = installFakeChrome({ tab: {} });
     const report = await diagnoseTab(1);
-    expect(codes(report)).toEqual(['missing-host-permission']);
+    expect(codes(report)).toEqual(['tab-url-unavailable']);
     expect(report.issues[0]?.message).toContain("Cannot read this tab's URL");
     expect(chrome.permissions.contains).not.toHaveBeenCalled();
     expect(chrome.scripting?.executeScript).not.toHaveBeenCalled();
@@ -283,15 +283,15 @@ describe('diagnoseTab', () => {
   });
 
   it('another marker version → protocol-mismatch', async () => {
-    installFakeChrome({ probe: { loaded: true, v: 2, support: { supported: true } } });
+    installFakeChrome({ probe: { loaded: true, v: 99, support: { supported: true } } });
     const report = await diagnoseTab(1);
     expect(codes(report)).toEqual(['protocol-mismatch']);
-    expect(report.issues[0]?.message).toContain('marker version 2');
+    expect(report.issues[0]?.message).toContain('marker version 99');
   });
 
   it('the core support issue from the tab is reported as is', async () => {
     const issue = { code: 'api-disabled', severity: 'error', message: 'm', hint: 'h' };
-    installFakeChrome({ probe: { loaded: true, v: 1, support: { supported: false, issue } } });
+    installFakeChrome({ probe: { loaded: true, v: 2, support: { supported: false, issue } } });
     const report = await diagnoseTab(1);
     expect(report.issues).toEqual([issue]);
     expect(report.ok).toBe(false);
@@ -300,7 +300,7 @@ describe('diagnoseTab', () => {
   describe('WebMCP missing in the extension world', () => {
     const missing = (code: string) => ({
       loaded: true,
-      v: 1,
+      v: 2,
       support: { supported: false, issue: { code, severity: 'error', message: 'm', hint: 'h' } },
     });
 
@@ -375,7 +375,7 @@ describe('the probe function', () => {
 
     const webmcp = createWebMCP();
     const outcome = injection.func(...injection.args) as { loaded: boolean; v: number; support: unknown };
-    expect(outcome).toEqual({ loaded: true, v: 1, support: webmcp.support });
+    expect(outcome).toEqual({ loaded: true, v: 2, support: webmcp.support });
     expect(JSON.parse(JSON.stringify(outcome))).toEqual(outcome);
     webmcp.destroy();
     expect(injection.func(...injection.args)).toEqual({ loaded: false });

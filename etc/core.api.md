@@ -30,7 +30,7 @@ export type ExecuteOptions = {
 };
 
 // @public
-export type IssueCode = "wrong-context" | "insecure-context" | "legacy-api" | "browser-unsupported" | "api-disabled" | "permissions-policy" | "invalid-option" | "no-tools" | "cross-origin-hidden" | "multiple-instances" | "not-found" | "ambiguous-name" | "invalid-input" | "tool-failed" | "timeout" | "cancelled" | "invalid-state" | "opaque-origin" | "unknown-error" | "no-receiver" | "channel-timeout" | "channel-closed" | "protocol-mismatch" | "result-not-sent" | "missing-host-permission" | "restricted-url" | "file-access-disabled" | "missing-permission" | "content-script-not-matching" | "min-chrome-version" | "host-permission-not-granted" | "library-not-loaded" | "content-script-too-early" | "extension-reloaded" | "tab-closed";
+export type IssueCode = "wrong-context" | "insecure-context" | "legacy-api" | "browser-unsupported" | "api-disabled" | "permissions-policy" | "invalid-option" | "no-tools" | "cross-origin-hidden" | "multiple-instances" | "not-found" | "ambiguous-name" | "invalid-input" | "tool-failed" | "timeout" | "cancelled" | "invalid-state" | "opaque-origin" | "unknown-error" | "no-receiver" | "channel-timeout" | "channel-closed" | "protocol-mismatch" | "result-not-sent" | "tab-url-unavailable" | "missing-host-permission" | "restricted-url" | "file-access-disabled" | "missing-permission" | "content-script-not-matching" | "min-chrome-version" | "host-permission-not-granted" | "library-not-loaded" | "content-script-too-early" | "extension-reloaded" | "tab-closed";
 
 // @public
 export type IssueSeverity = "error" | "warning" | "info";
@@ -88,6 +88,7 @@ export type ToolResult<T = unknown> = {
     status: "error";
     error: WebMCPIssue & {
         retriable: boolean;
+        execution: "not-started" | "unknown";
     };
 };
 
@@ -108,6 +109,7 @@ export type WebMCPConsumer = {
     readonly issues: WebMCPIssue[];
     readonly ready: Promise<void>;
     readonly tools: ToolDescriptor[];
+    onStateChange(listener: () => void): () => void;
     onToolsChange(listener: (event: ToolsChangeEvent) => void): () => void;
     onIssue(listener: (issue: WebMCPIssue) => void): () => void;
     onActivity(listener: (event: ActivityEvent) => void): () => void;

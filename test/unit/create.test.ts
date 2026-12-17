@@ -28,7 +28,7 @@ describe('createWebMCP', () => {
     await flush(60);
     expect(ready).toBe(true);
     expect(webmcp.support).toEqual({ supported: true });
-    expect(webmcp.tools.map((t) => t.id)).toEqual(['0:a:1']);
+    expect(webmcp.tools.map((t) => t.id)).toEqual([expect.stringMatching(/:0:a:1$/)]);
     expect(webmcp.issues).toEqual([]);
   });
 
@@ -71,9 +71,11 @@ describe('createWebMCP', () => {
     await flush();
     expect(listener).toHaveBeenCalledTimes(1);
     const event = listener.mock.calls[0]?.[0];
-    expect(event.added.map((t: { id: string }) => t.id)).toEqual(['0:add:1']);
-    expect(event.removed.map((t: { id: string }) => t.id)).toEqual(['0:drop:1']);
-    expect(event.changed.map((c: { after: { id: string } }) => c.after.id)).toEqual(['0:edit:2']);
+    expect(event.added.map((t: { id: string }) => t.id)).toEqual([expect.stringMatching(/:0:add:1$/)]);
+    expect(event.removed.map((t: { id: string }) => t.id)).toEqual([expect.stringMatching(/:0:drop:1$/)]);
+    expect(event.changed.map((c: { after: { id: string } }) => c.after.id)).toEqual([
+      expect.stringMatching(/:0:edit:2$/),
+    ]);
     expect(event.tools).toEqual(webmcp.tools);
   });
 
@@ -238,12 +240,13 @@ describe('createWebMCP', () => {
     fake.register({ name: 't', description: 'v1' });
     const webmcp = createWebMCP();
     await flush();
-    const native = webmcp.getNativeTool('0:t:1');
+    const id = webmcp.tools[0]?.id ?? '';
+    const native = webmcp.getNativeTool(id);
     expect(native?.name).toBe('t');
     fake.register({ name: 't', description: 'v2' });
     await flush();
-    expect(webmcp.getNativeTool('0:t:1')).toBeUndefined();
-    expect(webmcp.getNativeTool('0:t:2')?.description).toBe('v2');
+    expect(webmcp.getNativeTool(id)).toBeUndefined();
+    expect(webmcp.getNativeTool(webmcp.tools[0]?.id ?? '')?.description).toBe('v2');
   });
 
   it('logs each issue once in debug mode', async () => {
@@ -318,4 +321,41 @@ describe('shared instance', () => {
     expect(second.tools.map((t) => t.name)).toEqual(['t', 'u']);
     expect(second.issues).toEqual([]);
   });
+});
+
+it('reports readiness, issue-only recovery and destruction once', async () => {
+  fake.register({ name: 't', description: 't' });
+  const consumer = createWebMCP();
+  const updates = vi.fn();
+  const off = consumer.onStateChange(updates);
+  expect(updates).not.toHaveBeenCalled();
+  await flush();
+  expect(updates).toHaveBeenCalledTimes(1);
+  for (const error of [new Error('read'), undefined, undefined]) {
+    fake.getToolsError = error;
+    fake.dispatchEvent(new Event('toolchange'));
+    await flush();
+  }
+  expect(updates).toHaveBeenCalledTimes(3);
+  consumer.destroy();
+  consumer.destroy();
+  expect(updates).toHaveBeenCalledTimes(4);
+  expect(consumer.support).toMatchObject({ supported: false, issue: { code: 'cancelled' } });
+  off();
+});
+
+it('refuses to reuse a consumer from before instance-scoped ids', async () => {
+  const marker = Symbol.for('webmcp-consumer.instance');
+  Reflect.set(globalThis, marker, { v: 1 });
+  try {
+    const consumer = createWebMCP();
+    await consumer.ready;
+    expect(consumer.support).toMatchObject({
+      supported: false,
+      issue: { code: 'multiple-instances', severity: 'error' },
+    });
+    expect(await consumer.execute('echo').result).toMatchObject({ error: { execution: 'not-started' } });
+  } finally {
+    Reflect.deleteProperty(globalThis, marker);
+  }
 });

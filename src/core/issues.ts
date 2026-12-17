@@ -58,7 +58,7 @@ export const CORE_ISSUES: Readonly<Record<CoreIssueCode, IssueSpec>> = {
   },
   'legacy-api': {
     severity: 'error',
-    message: '`document.modelContext` is missing, but `navigator.modelContext` exists.',
+    message: 'Only `navigator.modelContext` is available.',
     hint:
       'Found `navigator.modelContext`: an old Chrome API or a page polyfill (e.g. MCP-B in the main world). ' +
       'This library uses only the native `document.modelContext` (Chrome ≥ 157).',
@@ -79,7 +79,6 @@ export const CORE_ISSUES: Readonly<Record<CoreIssueCode, IssueSpec>> = {
     severity: 'error',
     message: 'WebMCP is blocked by the permissions policy.',
     hint: POLICY_HINT,
-    retriable: false,
   },
   'invalid-option': {
     severity: 'error',
@@ -104,16 +103,12 @@ export const CORE_ISSUES: Readonly<Record<CoreIssueCode, IssueSpec>> = {
   'not-found': {
     severity: 'error',
     message: 'The tool was not found.',
-    hint:
-      'The tool is gone or its definition changed (unregistered, re-registered or the page reloaded). ' +
-      'Refresh the list.',
-    retriable: false,
+    hint: 'Refresh the list. The tool changed or belongs to another instance.',
   },
   'ambiguous-name': {
     severity: 'error',
     message: 'Several tools share this name.',
     hint: 'Several frames expose a tool with this name. Call it by id:',
-    retriable: false,
   },
   'invalid-input': {
     severity: 'error',
@@ -121,7 +116,6 @@ export const CORE_ISSUES: Readonly<Record<CoreIssueCode, IssueSpec>> = {
     hint:
       "Pass a plain JSON object or array that matches the tool's `inputSchema`. For a form tool, `format` can be a " +
       'regular expression the value must match (e.g. `14:30` for a time field).',
-    retriable: false,
   },
   'tool-failed': {
     severity: 'error',
@@ -129,19 +123,16 @@ export const CORE_ISSUES: Readonly<Record<CoreIssueCode, IssueSpec>> = {
     hint:
       "The page's tool threw or returned a non-serializable result. Check the input against the tool's " +
       "`inputSchema`. Chrome logs the tool's own error in the page's console.",
-    retriable: false,
   },
   timeout: {
     severity: 'error',
     message: 'The tool did not respond in time.',
     hint: 'The tool did not respond within `timeoutMs`. It may still have run; check before retrying.',
-    retriable: false,
   },
   cancelled: {
     severity: 'error',
     message: 'The call was cancelled.',
     hint: 'The call was cancelled by the caller.',
-    retriable: false,
   },
   'invalid-state': {
     severity: 'error',
@@ -153,13 +144,11 @@ export const CORE_ISSUES: Readonly<Record<CoreIssueCode, IssueSpec>> = {
     severity: 'error',
     message: 'The tool belongs to an opaque origin.',
     hint: 'Tools from an opaque origin (sandboxed iframe) cannot be executed.',
-    retriable: false,
   },
   'unknown-error': {
     severity: 'error',
     message: 'Unexpected error from WebMCP.',
     hint: 'Unexpected error from WebMCP. See `cause` and report it with your Chrome version.',
-    retriable: false,
   },
 };
 
@@ -193,14 +182,22 @@ export function createIssue(
 export function errorResult(
   code: CoreIssueCode,
   extra: { message?: string; detail?: string; cause?: unknown } = {},
-): { status: 'error'; error: WebMCPIssue & { retriable: boolean } } {
+  dispatched = false,
+): Extract<ToolResult<never>, { status: 'error' }> {
   const spec: IssueSpec = CORE_ISSUES[code];
-  return { status: 'error', error: { ...createIssue(code, extra), retriable: spec.retriable ?? false } };
+  return {
+    status: 'error',
+    error: {
+      ...createIssue(code, extra),
+      execution: dispatched ? 'unknown' : 'not-started',
+      retriable: !dispatched && (spec.retriable ?? false),
+    },
+  };
 }
 
 /** Turns any issue (e.g. the unsupported `support` issue) into an execution error. */
-export function issueResult(issue: WebMCPIssue): { status: 'error'; error: WebMCPIssue & { retriable: boolean } } {
-  return { status: 'error', error: { ...issue, retriable: false } };
+export function issueResult(issue: WebMCPIssue): Extract<ToolResult<never>, { status: 'error' }> {
+  return { status: 'error', error: { ...issue, execution: 'not-started', retriable: false } };
 }
 
 const NAME_TO_CODE: Record<string, CoreIssueCode> = {
@@ -223,7 +220,8 @@ const NAME_TO_CODE: Record<string, CoreIssueCode> = {
 export function mapExecuteError(error: unknown): ToolResult<never> {
   const { name } = toCause(error);
   if (name === 'AbortError') return { status: 'navigated' };
-  return errorResult(NAME_TO_CODE[name] ?? 'unknown-error', { cause: error });
+  const code = NAME_TO_CODE[name] ?? 'unknown-error';
+  return errorResult(code, { cause: error }, code === 'tool-failed' || code === 'unknown-error');
 }
 
 /** Maps a `getTools()` rejection to the issue that makes WebMCP unusable. */

@@ -54,6 +54,20 @@ You need Node.js 22.18+ or 24.11+, [pnpm](https://pnpm.io/installation) and Chro
 - Open a tab that was already open before you loaded the extension: **Diagnose this tab** reports
   `library-not-loaded` until you reload it.
 
+## Try a checkout in two local shops
+
+With the extension loaded, run `node e2e/server.ts` from the repository root.
+Open [Shop A](http://localhost:4317/shop.html?shop=a) and the side panel.
+Both shops expose the same `checkout` definition. Orders are simulated in memory.
+
+1. Click **Run** and decline confirmation. The order count stays at zero.
+2. Select **Save the order but hold the reply**, then run and confirm. Wait for the count to reach one.
+3. Click **Cancel** in the panel. Check that the warning appears and the count stays at one.
+4. Choose **Switch shops**. Shop B starts at zero. Confirm a fresh checkout and verify that the count reaches one.
+
+The RPC tests also submit Shop A's saved ID to Shop B and verify that no order is placed.
+Run `pnpm test:e2e e2e/rpc.spec.ts e2e/example.spec.ts` after installing the test browsers.
+
 ## Use it in your own extension
 
 The extension loads the library from `extension/vendor/webmcp-consumer/`, copied from the installed package by

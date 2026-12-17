@@ -20,9 +20,9 @@ describe('ToolRegistry', () => {
     fake.register({ name: 'c', description: 'third' }, { frame: thirdFrame });
     const change = await read();
     expect(change.tools.map((t) => [t.id, t.local])).toEqual([
-      ['0:a:1', true],
-      ['1:b:1', false],
-      ['2:c:1', false],
+      [expect.stringMatching(/:0:a:1$/), true],
+      [expect.stringMatching(/:1:b:1$/), false],
+      [expect.stringMatching(/:2:c:1$/), false],
     ]);
     expect(change.added).toHaveLength(3);
   });
@@ -34,7 +34,11 @@ describe('ToolRegistry', () => {
     fake.register({ name: 'y', description: 'y' }, { frame: thirdFrame });
     fake.register({ name: 'z', description: 'z' }, { frame: otherFrame });
     const change = await read();
-    expect(change.tools.map((t) => t.id)).toEqual(['1:x:1', '2:y:1', '1:z:1']);
+    expect(change.tools.map((t) => t.id)).toEqual([
+      expect.stringMatching(/:1:x:1$/),
+      expect.stringMatching(/:2:y:1$/),
+      expect.stringMatching(/:1:z:1$/),
+    ]);
   });
 
   it('reports added, removed and changed slots', async () => {
@@ -47,9 +51,11 @@ describe('ToolRegistry', () => {
     fake.unregister('drop');
     fake.register({ name: 'new', description: 'fresh' });
     const change = await read();
-    expect(change.added.map((t) => t.id)).toEqual(['0:new:1']);
-    expect(change.removed.map((t) => t.id)).toEqual(['0:drop:1']);
-    expect(change.changed.map(({ before, after }) => [before.id, after.id])).toEqual([['0:edit:1', '0:edit:2']]);
+    expect(change.added.map((t) => t.id)).toEqual([expect.stringMatching(/:0:new:1$/)]);
+    expect(change.removed.map((t) => t.id)).toEqual([expect.stringMatching(/:0:drop:1$/)]);
+    expect(change.changed.map(({ before, after }) => [before.id, after.id])).toEqual([
+      [expect.stringMatching(/:0:edit:1$/), expect.stringMatching(/:0:edit:2$/)],
+    ]);
   });
 
   it('keeps the version for an identical re-registration', async () => {
@@ -59,7 +65,7 @@ describe('ToolRegistry', () => {
     fake.register({ name: 't', description: 'same', annotations: { readOnlyHint: true } });
     const change = await read();
     expect(change.changed).toEqual([]);
-    expect(change.tools[0]?.id).toBe('0:t:1');
+    expect(change.tools[0]?.id).toMatch(/:0:t:1$/);
   });
 
   it.each([
@@ -73,7 +79,7 @@ describe('ToolRegistry', () => {
     fake.register({ name: 't', description: 'same' });
     await read();
     fake.register({ name: 't', description: 'same', ...patch });
-    expect((await read()).tools[0]?.id).toBe('0:t:2');
+    expect((await read()).tools[0]?.id).toMatch(/:0:t:2$/);
   });
 
   it('never reuses a version after removal', async () => {
@@ -84,18 +90,18 @@ describe('ToolRegistry', () => {
     await read();
     fake.register({ name: 't', description: 'v2' });
     const change = await read();
-    expect(change.added.map((t) => t.id)).toEqual(['0:t:2']);
+    expect(change.added.map((t) => t.id)).toEqual([expect.stringMatching(/:0:t:2$/)]);
   });
 
   it('byId returns only the current version', async () => {
     const { fake, registry, read } = setup();
     fake.register({ name: 't', description: 'v1' });
-    await read();
+    const before = await read();
     fake.register({ name: 't', description: 'v2' });
-    await read();
-    expect(registry.byId('0:t:1')).toBeUndefined();
-    expect(registry.byId('0:t:2')?.descriptor.description).toBe('v2');
-    expect(registry.byId('9:t:2')).toBeUndefined();
+    const after = await read();
+    expect(registry.byId(before.tools[0]?.id ?? '')).toBeUndefined();
+    expect(registry.byId(after.tools[0]?.id ?? '')?.descriptor.description).toBe('v2');
+    expect(registry.byId('stale:2')).toBeUndefined();
   });
 
   it('byName prefers the local tool, else the only match, else lists candidates', async () => {
@@ -106,9 +112,11 @@ describe('ToolRegistry', () => {
     fake.register({ name: 'twin', description: 'frame 2' }, { frame: thirdFrame });
     fake.register({ name: 'solo', description: 'frame' }, { frame: otherFrame });
     await read();
-    expect(registry.byName('shared')).toMatchObject({ descriptor: { id: '0:shared:1' } });
-    expect(registry.byName('solo')).toMatchObject({ descriptor: { id: '1:solo:1' } });
-    expect(registry.byName('twin')).toEqual({ ambiguous: ['1:twin:1', '2:twin:1'] });
+    expect(registry.byName('shared')).toMatchObject({ descriptor: { id: expect.stringMatching(/:0:shared:1$/) } });
+    expect(registry.byName('solo')).toMatchObject({ descriptor: { id: expect.stringMatching(/:1:solo:1$/) } });
+    expect(registry.byName('twin')).toEqual({
+      ambiguous: [expect.stringMatching(/:1:twin:1$/), expect.stringMatching(/:2:twin:1$/)],
+    });
     expect(registry.byName('missing')).toBeUndefined();
   });
 
@@ -116,7 +124,7 @@ describe('ToolRegistry', () => {
     const { fake, read } = setup('local');
     fake.register({ name: 'mine', description: 'local' });
     fake.register({ name: 'theirs', description: 'frame' }, { frame: otherFrame });
-    expect((await read()).tools.map((t) => t.id)).toEqual(['0:mine:1']);
+    expect((await read()).tools.map((t) => t.id)).toEqual([expect.stringMatching(/:0:mine:1$/)]);
   });
 
   it('skips tools whose document is gone (source null)', async () => {

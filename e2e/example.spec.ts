@@ -173,3 +173,34 @@ test('a change of the tool list keeps the results and inputs of the other tools'
   await expect(list.locator('pre')).toContainText('Try the side panel');
   await expect(input).toBeFocused();
 });
+
+test('the panel warns about a cancelled checkout and reconnects to a fresh shop', async ({ launchWithExtension }) => {
+  const { context, serviceWorker, extensionId } = await launchWithExtension({ path: await prepareExampleExtension() });
+  const shop = await context.newPage();
+  const url = `${ORIGIN}/shop.html?shop=a`;
+  await shop.goto(url);
+  await expect(shop.locator('#status')).toHaveText('Checkout ready.');
+  const panel = await context.newPage();
+  await openPanel(panel, extensionId, await tabId(serviceWorker, url));
+  const run = panel.getByRole('button', { name: 'Run' });
+  const result = panel.locator('li.tool pre');
+  panel.once('dialog', (dialog) => dialog.dismiss());
+  await run.click();
+  await expect(shop.locator('#orders')).toHaveText('0');
+  await shop.locator('#hold').check();
+  panel.once('dialog', (dialog) => dialog.accept());
+  await run.click();
+  await expect(shop.locator('#orders')).toHaveText('1');
+  await panel.getByRole('button', { name: 'Cancel' }).click();
+  await expect(result).toContainText('The tool may have run.');
+  await expect(shop.locator('#orders')).toHaveText('1');
+  await shop.getByRole('link', { name: 'Switch shops' }).click();
+  await expect(shop.getByRole('heading')).toHaveText('Shop B');
+  await expect(shop.locator('#orders')).toHaveText('0');
+  await expect(panel.locator('#url')).toHaveText(shop.url());
+  await expect(result).toHaveText('');
+  panel.once('dialog', (dialog) => dialog.accept());
+  await run.click();
+  await expect(result).toContainText('"orders": 1');
+  await expect(shop.locator('#orders')).toHaveText('1');
+});

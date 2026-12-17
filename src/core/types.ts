@@ -62,6 +62,7 @@ export type IssueCode =
   | 'protocol-mismatch'
   | 'result-not-sent'
   // /extension
+  | 'tab-url-unavailable'
   | 'missing-host-permission'
   | 'restricted-url'
   | 'file-access-disabled'
@@ -127,7 +128,7 @@ export type Support = { supported: true } | { supported: false; issue: WebMCPIss
  * ```
  */
 export type ToolDescriptor = {
-  /** Frame + name + definition version, e.g. `"0:search:1"`. Opaque: do not parse it. */
+  /** Instance + frame + name + definition version. Opaque: do not parse it. */
   id: string;
   name: string;
   /** Omitted when the page gave none. */
@@ -193,7 +194,7 @@ export type ExecuteOptions = {
  * - `success`: `raw` is the string the browser returned; `data` is `JSON.parse(raw)`, or `raw` itself when it is
  *   not JSON (tools may return plain strings).
  * - `navigated`: the tool's document navigated or this document unloaded. The tool may have run; refresh the list.
- * - `error`: a {@link WebMCPIssue} plus `retriable`, which is `true` only when the tool certainly did not run.
+ * - `error`: a {@link WebMCPIssue} plus `execution` and `retriable`, which is `true` only when the tool certainly did not run.
  *
  * @example
  * ```ts
@@ -205,7 +206,14 @@ export type ExecuteOptions = {
 export type ToolResult<T = unknown> =
   | { status: 'success'; data: T; raw: string }
   | { status: 'navigated' }
-  | { status: 'error'; error: WebMCPIssue & { retriable: boolean } };
+  | {
+      status: 'error';
+      error: WebMCPIssue & {
+        retriable: boolean;
+        /** Only 'not-started' rules out side effects. Cancellation cannot undo an action. */
+        execution: 'not-started' | 'unknown';
+      };
+    };
 
 /**
  * A running tool call.
@@ -272,6 +280,13 @@ export type WebMCPConsumer = {
   readonly ready: Promise<void>;
   /** The current tool list. */
   readonly tools: ToolDescriptor[];
+  /** Read support, issues and tools on readiness, changes and shutdown. No immediate replay.
+   * @example
+   * ```ts
+   * const off = webmcp.onStateChange(() => console.log(webmcp.support, webmcp.tools));
+   * ```
+   */
+  onStateChange(listener: () => void): () => void;
   /** Called when the list changes (not for the initial list). Returns an unsubscribe function. */
   onToolsChange(listener: (event: ToolsChangeEvent) => void): () => void;
   /** Called for each new issue. Returns an unsubscribe function. */

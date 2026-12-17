@@ -23,6 +23,7 @@ function deepFreeze<T>(value: T): T {
 
 /** Tool list of one consumer instance. */
 export class ToolRegistry {
+  private readonly namespace = crypto.getRandomValues(new Uint32Array(4)).join('.');
   private readonly frames = new WeakMap<object, number>();
   private nextFrame = 1;
   /** Last known version and definition fingerprint per slot, kept after removal so versions never repeat. */
@@ -61,7 +62,7 @@ export class ToolRegistry {
       const local = frame === this.self;
       if (this.scope === 'local' && !local) continue;
       const definition = readTool(native);
-      const slot = `${this.frameNumber(frame)}:${definition.name}`;
+      const slot = `${this.namespace}:${this.frameNumber(frame)}:${definition.name}`;
       if (next.has(slot)) continue; // names are unique per document; keep the first
       const fingerprint = JSON.stringify(definition);
       const known = this.versions.get(slot);

@@ -120,3 +120,70 @@ test('a tab without the content script reports no-receiver', async ({ launchWith
   // The Port closes at once ("Receiving end does not exist"); no need to wait for the timeout.
   expect(out.ms).toBeLessThan(2_000);
 });
+
+test('checkout approval cannot cross a shop switch on the same tab', async ({ launchWithExtension }) => {
+  const { context, serviceWorker } = await launchWithExtension({ path: await prepareCoreExtension() });
+  const page = await context.newPage();
+  await page.goto(`${ORIGIN}/shop.html?shop=a`);
+  await pageReady(page);
+  const pending = await serviceWorker.evaluateHandle(async (url) => {
+    const { remote } = await e2e.remote(url);
+    await remote.ready;
+    const tool = remote.tools.find((t) => t.name === 'checkout');
+    if (!tool?.annotations.consequentialHint) throw new Error('Missing checkout');
+    const closed = new Promise<number>((resolve) => {
+      remote.onStateChange(() => {
+        if (!remote.support.supported && remote.support.issue.code === 'channel-closed') resolve(remote.tools.length);
+      });
+    });
+    return { id: tool.id, closed };
+  }, page.url());
+  const id = await pending.evaluate((p) => p.id);
+  await page.getByRole('link', { name: 'Switch shops' }).click();
+  await expect(page.getByRole('heading')).toHaveText('Shop B');
+  await pageReady(page);
+  expect(await pending.evaluate((p) => p.closed)).toBe(0);
+  await pending.dispose();
+
+  const shop = await serviceWorker.evaluateHandle(async (url) => {
+    const { remote } = await e2e.remote(url);
+    await remote.ready;
+    return remote;
+  }, page.url());
+  const stale = await shop.evaluate((remote, old) => remote.execute(old, {}).result, id);
+  expect(stale).toMatchObject({ status: 'error', error: { code: 'not-found', execution: 'not-started' } });
+  await expect(page.locator('#orders')).toHaveText('0');
+  const fresh = await shop.evaluate((remote) => remote.execute(remote.tools[0]!.id, {}).result);
+  expect(fresh).toMatchObject({ status: 'success', data: { orders: 1 } });
+  await expect(page.locator('#orders')).toHaveText('1');
+  await shop.evaluate((remote) => remote.destroy());
+});
+
+test('cancelling checkout after the order is saved does not undo it', async ({ launchWithExtension }) => {
+  const { context, serviceWorker } = await launchWithExtension({ path: await prepareCoreExtension() });
+  const page = await context.newPage();
+  await page.goto(`${ORIGIN}/shop.html?shop=a`);
+  await pageReady(page);
+  await page.locator('#hold').check();
+  const shop = await serviceWorker.evaluateHandle(async (url) => {
+    const { remote } = await e2e.remote(url);
+    await remote.ready;
+    return remote;
+  }, page.url());
+  const before = await shop.evaluate(
+    (remote) => remote.execute('checkout', {}, { signal: AbortSignal.abort() }).result,
+  );
+  expect(before).toMatchObject({ error: { code: 'cancelled', execution: 'not-started' } });
+  await expect(page.locator('#orders')).toHaveText('0');
+
+  const call = await shop.evaluateHandle((remote) => remote.execute('checkout', {}));
+  await expect(page.locator('#orders')).toHaveText('1');
+  const after = await call.evaluate((call) => {
+    call.cancel();
+    return call.result;
+  });
+  expect(after).toMatchObject({ error: { code: 'cancelled', execution: 'unknown', retriable: false } });
+  await expect(page.locator('#status')).toHaveText('Call cancelled. The order remains.');
+  await expect(page.locator('#orders')).toHaveText('1');
+  await shop.evaluate((remote) => remote.destroy());
+});
