@@ -192,7 +192,8 @@ export type ExecuteOptions = {
  * The outcome of a tool call. Plain JSON.
  *
  * - `success`: `raw` is the string the browser returned; `data` is `JSON.parse(raw)`, or `raw` itself when it is
- *   not JSON (tools may return plain strings).
+ *   not JSON (tools may return plain strings). It means that the call completed: a tool can still report its own
+ *   failure in `data`, e.g. as `{ error }` or, MCP style, `{ content, isError: true }`.
  * - `navigated`: the tool's document navigated or this document unloaded. The tool may have run; refresh the list.
  * - `error`: a {@link WebMCPIssue} plus `execution` and `retriable`, which is `true` only when the tool certainly did not run.
  *

@@ -65,6 +65,12 @@
 | P40 | `validateInput(tool, input)` returns **one `invalid-input` issue or `null`**. Its message lists the problems with their paths; there is no separate type for them |
 | P41 | A **broken page schema lets the input through** (`null`), like a missing one. There is no issue code for it |
 
+## Owner decisions — reported issues (2026-12-28)
+
+| # | Decision |
+|---|---|
+| P44 | A tool that reports its own failure in the result (`isError`, `{ error }`) stays **`success`**, documented without a helper (#27): WebMCP defines no such field, and the shapes differ |
+
 ## Technical decisions (recommendations)
 
 | # | Decision | Rationale |
