@@ -1,7 +1,7 @@
 /**
  * `createRemoteWebMCP()`: the consumer API over a channel to a page that runs {@link exposeWebMCP}.
  */
-import { DEFAULT_TIMEOUT_MS } from '../core/execute';
+import { MAX_DELAY_MS, timeoutOf } from '../core/execute';
 import { createIssue, errorResult } from '../core/issues';
 import { emit, stateEvents, subscribe } from '../core/listeners';
 import type {
@@ -90,7 +90,7 @@ type RemoteCall = {
 export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOptions = {}): RemoteWebMCPConsumer {
   const channelTimeoutMs =
     typeof options.channelTimeoutMs === 'number' && options.channelTimeoutMs >= 0
-      ? options.channelTimeoutMs
+      ? Math.min(options.channelTimeoutMs, MAX_DELAY_MS)
       : DEFAULT_CHANNEL_TIMEOUT_MS;
 
   let support: Support = { supported: true };
@@ -264,9 +264,7 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
     executeOptions: ExecuteOptions = {},
   ): ToolCall<T> => {
     const startedAt = Date.now();
-    const timeoutMs = Number.isNaN(executeOptions.timeoutMs)
-      ? DEFAULT_TIMEOUT_MS
-      : (executeOptions.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+    const timeoutMs = timeoutOf(executeOptions);
     const { signal } = executeOptions;
     let callId: number | undefined;
     let done = false;
@@ -325,7 +323,7 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
                 true,
               ),
             ),
-          remaining + channelTimeoutMs,
+          Math.min(remaining + channelTimeoutMs, MAX_DELAY_MS),
         );
       }
     };
@@ -348,7 +346,7 @@ export function createRemoteWebMCP(channel: Channel, options: RemoteWebMCPOption
         if (Number.isFinite(timeoutMs)) {
           waitTimer = setTimeout(
             () => settle(errorResult('timeout', { message: `The tool did not respond within ${timeoutMs} ms.` })),
-            Math.max(0, timeoutMs),
+            timeoutMs,
           );
         }
       }

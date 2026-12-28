@@ -3,7 +3,7 @@
  * changes, reports issues and executes tools.
  */
 import { getModelContext } from './compat';
-import { type ExecuteContext, executeTool, type InflightCall } from './execute';
+import { type ExecuteContext, executeTool, type InflightCall, MAX_DELAY_MS } from './execute';
 import { createIssue, mapGetToolsError } from './issues';
 import { emit, stateEvents, subscribe } from './listeners';
 import { INSTANCE_KEY_NAME, MARKER_VERSION } from './marker';
@@ -74,7 +74,7 @@ function hasCrossOriginFrames(): boolean {
 function createInstance(options: CreateWebMCPOptions, onDestroy: () => void, blocked?: WebMCPIssue): Shared {
   const scope = options.scope ?? 'all';
   const fromOrigins = options.fromOrigins ?? [];
-  const debounceMs = options.debounceMs ?? DEFAULT_DEBOUNCE_MS;
+  const debounceMs = Math.min(options.debounceMs ?? DEFAULT_DEBOUNCE_MS, MAX_DELAY_MS);
   const debug = options.debug === true;
 
   const issues: WebMCPIssue[] = [];

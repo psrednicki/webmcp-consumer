@@ -1,5 +1,5 @@
 [
-  { "name": "core", "path": "dist/index.js", "gzip": true, "limit": "5.5 kB" },
+  { "name": "core", "path": "dist/index.js", "gzip": true, "limit": "5.7 kB" },
   {
     "name": "/rpc (remote side)",
     "path": "dist/rpc/index.js",

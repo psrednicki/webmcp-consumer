@@ -10,7 +10,17 @@ import type { ToolRegistry } from './tools';
 import type { ExecuteOptions, JsonObject, JsonValue, Support, ToolCall, ToolDescriptor, ToolResult } from './types';
 
 /** Default `timeoutMs` (P21). */
-export const DEFAULT_TIMEOUT_MS = 60_000;
+const DEFAULT_TIMEOUT_MS = 60_000;
+
+/** The longest delay `setTimeout` can hold (about 24.8 days). A longer one overflows and fires early. */
+export const MAX_DELAY_MS = 2_147_483_647;
+
+/** The `timeoutMs` of a call: the default for a missing one or `NaN`, `Infinity` as is, else what a timer can hold. */
+export function timeoutOf(options: ExecuteOptions): number {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  if (Number.isNaN(timeoutMs)) return DEFAULT_TIMEOUT_MS;
+  return timeoutMs === Number.POSITIVE_INFINITY ? timeoutMs : Math.min(Math.max(0, timeoutMs), MAX_DELAY_MS);
+}
 
 /** A call still in flight, as the instance sees it. */
 export type InflightCall = {
@@ -67,7 +77,7 @@ export function executeTool<T>(
   const controller = new AbortController();
   const cancelReason = new DOMException('The call was cancelled by the caller.', 'AbortError');
   const timeoutReason = new DOMException('The call timed out.', 'TimeoutError');
-  const timeoutMs = Number.isNaN(options.timeoutMs) ? DEFAULT_TIMEOUT_MS : (options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  const timeoutMs = timeoutOf(options);
   const { signal } = options;
   const deadline = Date.now() + timeoutMs;
   let dispatched = false;
@@ -165,7 +175,7 @@ export function executeTool<T>(
     signal?.addEventListener('abort', onSignal, { once: true });
     ctx.inflight.add(call);
     if (Number.isFinite(timeoutMs)) {
-      timer = setTimeout(timeout, Math.max(0, timeoutMs));
+      timer = setTimeout(timeout, timeoutMs);
     }
     void run();
   }
