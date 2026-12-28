@@ -75,7 +75,7 @@ export type RemoteWebMCPOptions = {
   /**
    * How long to wait for the other side, in milliseconds. Default 5 000. Applies to the first answer
    * (`no-receiver`), to the tool list after that (`channel-timeout`), and to a result after the call's own
-   * `timeoutMs` has passed (`channel-timeout`).
+   * `timeoutMs` has passed (`channel-timeout`). Capped at 2^31 - 1 ms (about 24.8 days), also for `Infinity`.
    */
   channelTimeoutMs?: number | undefined;
 };
