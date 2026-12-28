@@ -3,13 +3,13 @@
  */
 import type {
   ActivityEvent,
+  ConsumerBase,
   JsonObject,
   JsonValue,
   Support,
   ToolDescriptor,
   ToolResult,
   ToolsChangeEvent,
-  WebMCPConsumer,
   WebMCPIssue,
 } from '../core/types';
 
@@ -47,7 +47,7 @@ export type Channel = {
 };
 
 /**
- * The consumer API on the other side of a {@link Channel}: the core {@link WebMCPConsumer} without
+ * The consumer API on the other side of a {@link Channel}: the core `WebMCPConsumer` without
  * `getNativeTool` (native `Tool` objects never leave the page). `support`, `issues` and `tools` are snapshots sent
  * by the other side. After a handshake timeout, a late snapshot can restore support even with zero tools.
  * Observe recovery with `onStateChange`. Channel closure and `destroy()` clear the remote tool list.
@@ -61,7 +61,7 @@ export type Channel = {
  * const result = await remote.execute('search', { query: 'shoes' }).result;
  * ```
  */
-export type RemoteWebMCPConsumer = Omit<WebMCPConsumer, 'getNativeTool'>;
+export type RemoteWebMCPConsumer = ConsumerBase;
 
 /**
  * Options of {@link createRemoteWebMCP}.

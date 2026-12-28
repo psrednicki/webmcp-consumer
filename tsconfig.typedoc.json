@@ -10,7 +10,7 @@
       "src/extension/index.ts"
     ],
     "out": "site",
-    "intentionallyNotExported": ["Envelope"],
+    "intentionallyNotExported": ["Envelope", "ConsumerBase"],
     "treatWarningsAsErrors": true
   }
 }
