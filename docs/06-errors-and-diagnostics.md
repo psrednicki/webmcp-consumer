@@ -33,16 +33,17 @@ The core stays free of `chrome.*`.
 
 ## Catalog — core (detected in the page)
 
-Checked in this order. Feature detection comes first: when `document.modelContext` exists, the user agent is not
-consulted; it only picks the hint when the API is missing.
+Checked in this order. Feature detection comes first: when `document.modelContext` exists, the user agent only
+rules out a version known to be below 157; an unknown version counts as supported. When the API is missing, it picks
+the hint.
 
 | Code | When | Hint |
 |---|---|---|
 | `wrong-context` | no `document` (service worker) or `location.protocol === 'chrome-extension:'` (side panel, popup) | "WebMCP only works in a page context. Run the library in a content script or use `/rpc`." |
 | `insecure-context` | `!isSecureContext` (http) | "WebMCP requires HTTPS or localhost." |
 | `legacy-api` | `navigator.modelContext` exists, `document.modelContext` does not | "Found `navigator.modelContext`: an old Chrome API or a page polyfill (e.g. MCP-B in the main world). This library uses only the native `document.modelContext` (Chrome ≥ 157)." |
-| `browser-unsupported` | no `document.modelContext`, and not Chromium ≥ 157 (`navigator.userAgentData`) | "Chrome ≥ 157 is required." |
-| `api-disabled` | no `document.modelContext` on Chromium ≥ 157 | "Enable `chrome://flags/#enable-webmcp-testing` (command line: `--enable-features=WebMCP`), or the page needs an origin-trial token. With a token, run content scripts at `document_end` or later." |
+| `browser-unsupported` | no `document.modelContext`, and not Google Chrome ≥ 157 (`navigator.userAgentData`); or the API exists on Chrome or Chromium < 157, which expects JSON strings (#28) | "Chrome ≥ 157 is required." |
+| `api-disabled` | no `document.modelContext` on Google Chrome ≥ 157 | "Enable `chrome://flags/#enable-webmcp-testing` (command line: `--enable-features=WebMCP`), or the page needs an origin-trial token. With a token, run content scripts at `document_end` or later." |
 | `permissions-policy` | `getTools` / `executeTool` reject with `NotAllowedError`, or the `tools` policy is disabled | "The page or frame blocks WebMCP (`Permissions-Policy: tools`). Iframes need `allow=\"tools\"`." |
 | `invalid-option` | `getTools` rejects with `SecurityError` (an origin in `fromOrigins` is not potentially trustworthy), or another option is invalid | "Check the `createWebMCP()` options: `fromOrigins` must list https (or localhost) origins." |
 | `no-tools` (info) | API works, list empty after `ready`; removed when tools appear | "The page exposes no tools, or is still registering them." |
@@ -146,7 +147,7 @@ Checks run cheapest first. Each adds a `WebMCPIssue`:
    - no marker → `library-not-loaded`;
    - another marker version → `protocol-mismatch` (from the `/rpc` table);
    - the core `support` is unsupported → its issue (codes from the first table), as is. For `api-disabled` and
-     `browser-unsupported`, a second read-only probe in the MAIN world checks whether the page has the native
+     `browser-unsupported` (except on a Chrome known to be older than 157), a second read-only probe in the MAIN world checks whether the page has the native
      `document.modelContext`; if so → `content-script-too-early` instead (S1);
    - `executeScript` rejects → `explainChromeError(err)`.
 7. Result: `{ ok, issues, url?, chromeVersion }`. `ok` is `false` when any issue has severity `error`;
