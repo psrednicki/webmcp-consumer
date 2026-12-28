@@ -418,7 +418,7 @@ Every issue is `{ code, severity, message, hint, docs?, cause? }`. The full cata
 | `wrong-context` | core | No page here (service worker, side panel, popup). Use a content script or `/rpc`. |
 | `insecure-context` | core | The page is not `https` or `localhost`. |
 | `legacy-api` | core | Only the old `navigator.modelContext` (or a page polyfill) exists. |
-| `browser-unsupported` | core | Not Chrome 157 or newer. |
+| `browser-unsupported` | core | Not Chrome 157 or newer, even if the browser has an older WebMCP API. |
 | `api-disabled` | core | WebMCP is off: flag or origin trial missing. |
 | `permissions-policy` | core, execute | The page or frame blocks WebMCP (`Permissions-Policy: tools`). |
 | `invalid-option` | core | A `createWebMCP()` option is invalid, e.g. a non-https `fromOrigins` entry. |

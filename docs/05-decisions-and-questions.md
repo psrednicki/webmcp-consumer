@@ -173,7 +173,8 @@ Decided on 2026-12-11: A → P31, B → P32, C → P33, D → P34. **E is not ac
 - **D — `invalid-input` also accepts arrays** (Chrome does); docs/01 and docs/06 say "not a JSON object". Proposal:
   pass arrays through as Chrome does and fix the docs.
 - **E — synchronous `permissions-policy`** from `document.featurePolicy.allowsFeature('tools')` (S7), and accept the
-  `Chromium` brand in `browser-unsupported`.
+  `Chromium` brand in `browser-unsupported`. Only in part since P43 (2026-12-28): when the API exists, a Chrome or
+  Chromium known to be older than 157 is unsupported (#28). Without the API, only the `Google Chrome` brand counts.
 
 #### S1 origin-trial token (P24)
 
