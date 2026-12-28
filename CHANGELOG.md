@@ -1,5 +1,17 @@
 # webmcp-consumer
 
+## 0.3.1
+
+### Patch Changes
+
+- a74315c: Report `browser-unsupported` on Chrome and Chromium older than 157 even when `document.modelContext` exists. Such
+  versions were reported as supported, and every `execute()` failed with a misleading `tool-failed`.
+- 8133913: Cap `timeoutMs`, `debounceMs` and `channelTimeoutMs` at the longest delay a timer holds (2^31 - 1 ms). Larger values,
+  and `channelTimeoutMs: Infinity`, fired at once and reported a `timeout`, `no-receiver` or `channel-timeout` for calls
+  that could still run.
+- df7ed29: Document that `success` means the call completed, and that a tool can still report its own failure in `data`, e.g. with
+  `isError: true`. The model loop in the README now passes failures on as `is_error`.
+
 ## 0.3.0
 
 ### Minor Changes
