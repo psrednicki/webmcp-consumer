@@ -140,6 +140,18 @@ describe('execute', () => {
     expect(await result).toMatchObject({ error: { code: 'timeout' } });
   });
 
+  it.each([2 ** 31, 3e9, 2 ** 32 + 100])('caps timeoutMs: %d at the longest timer delay', async (timeoutMs) => {
+    const webmcp = await setup();
+    let settled: ToolResult | undefined;
+    void webmcp.execute('slow', {}, { timeoutMs }).result.then((r) => {
+      settled = r;
+    });
+    await flush(2 ** 31 - 2);
+    expect(settled).toBeUndefined();
+    await flush(1);
+    expect(settled).toMatchObject({ error: { code: 'timeout' } });
+  });
+
   it('never times out with timeoutMs: Infinity', async () => {
     const webmcp = await setup();
     const call = webmcp.execute('slow', {}, { timeoutMs: Number.POSITIVE_INFINITY });

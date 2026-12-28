@@ -388,6 +388,47 @@ describe('createRemoteWebMCP without a working page side', () => {
     r.destroy();
   });
 
+  it.each([3e9, Number.POSITIVE_INFINITY])('channelTimeoutMs: %d does not overflow the timer', async (ms) => {
+    const m = manual();
+    const r = createRemoteWebMCP(m.channel, { channelTimeoutMs: ms });
+    let settled = false;
+    void r.ready.then(() => {
+      settled = true;
+    });
+    await tick(30);
+    expect(settled).toBe(false);
+    r.destroy();
+  });
+
+  it.each([2 ** 31 - 1, 3e9])('timeoutMs: %d overflows neither the wait timer nor the backstop', async (timeoutMs) => {
+    const m = manual();
+    const r = createRemoteWebMCP(m.channel);
+    let settled = 0;
+    const count = () => {
+      settled++;
+    };
+    void r.execute('echo', {}, { timeoutMs }).result.then(count);
+    await tick(30);
+    expect(settled).toBe(0);
+    m.deliver({ ns: 'webmcp-consumer', v: 1, type: 'ready', support: { supported: true }, issues: [], tools: [] });
+    void r.execute('echo', {}, { timeoutMs }).result.then(count);
+    await tick(30);
+    expect(settled).toBe(0);
+    const sent = m.sent.filter((msg) => (msg as { type: string }).type === 'execute') as { timeoutMs: number }[];
+    expect(sent).toHaveLength(2);
+    for (const msg of sent) expect(msg.timeoutMs).toBeLessThanOrEqual(2 ** 31 - 1);
+    r.destroy();
+  });
+
+  it('timeoutMs: -Infinity times out instead of crossing as "no limit"', async () => {
+    const m = manual();
+    const r = createRemoteWebMCP(m.channel);
+    m.deliver({ ns: 'webmcp-consumer', v: 1, type: 'ready', support: { supported: true }, issues: [], tools: [] });
+    const { result } = r.execute('echo', {}, { timeoutMs: Number.NEGATIVE_INFINITY });
+    expect(await result).toMatchObject({ error: { code: 'timeout', execution: 'not-started' } });
+    r.destroy();
+  });
+
   it('protocol-mismatch on a message of another version', async () => {
     const m = manual();
     const r = createRemoteWebMCP(m.channel);

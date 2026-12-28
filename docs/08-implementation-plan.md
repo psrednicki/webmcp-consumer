@@ -114,7 +114,7 @@ Scorecard results (badge) and on automerge for devDependencies.
 - Biome (lint + format) and `lefthook`: pre-commit `biome check --staged`, commit-msg `commitlint` (Conventional Commits,
   rules in `CONTRIBUTING.md`);
 - `knip` (unused exports and dependencies);
-- `size-limit` budgets (min+gzip) in `.size-limit.json`: core ≤ 5.5 kB with core hints only, the subpaths and the IIFE
+- `size-limit` budgets (min+gzip) in `.size-limit.json`: core ≤ 5.7 kB with core hints only, the subpaths and the IIFE
   separately;
 - coverage with `@vitest/coverage-v8` and a threshold (e.g. 90% in `src/core`);
 - public API report: `api-extractor` (`etc/*.api.md` checked in) so API changes are visible in PRs.

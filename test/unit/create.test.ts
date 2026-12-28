@@ -32,6 +32,17 @@ describe('createWebMCP', () => {
     expect(webmcp.issues).toEqual([]);
   });
 
+  it('caps an oversized debounceMs instead of firing at once', async () => {
+    const webmcp = createWebMCP({ debounceMs: 3e9 });
+    let ready = false;
+    void webmcp.ready.then(() => {
+      ready = true;
+    });
+    await flush(1000);
+    expect(ready).toBe(false);
+    webmcp.destroy();
+  });
+
   it('reports no-tools after ready and drops it when tools appear', async () => {
     const webmcp = createWebMCP();
     await flush();

@@ -89,7 +89,8 @@ Semantics:
 - `onToolsChange` fires on changes only; read `tools` after `ready` for the initial list.
 - `execute()` waits for `ready` before resolving the id or name, so a call made right after `createWebMCP()` does not
   fail with `not-found`. The timeout counts from the call (P22).
-- `timeoutMs` defaults to 60 000; `Infinity` disables it (P21). A `timeout` is not retriable: the tool may have run (P20).
+- `timeoutMs` defaults to 60 000; `Infinity` disables it (P21). Finite values are capped at
+  2^31 - 1 ms, the longest delay a timer holds; so are `debounceMs` and `channelTimeoutMs` (there also `Infinity`). A `timeout` is not retriable: the tool may have run (P20).
 
 ### `ToolDescriptor`
 ```ts
