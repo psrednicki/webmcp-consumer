@@ -71,7 +71,7 @@ const result = await call.result;
 // { status: 'error', error: WebMCPIssue & { retriable: boolean; execution: 'not-started' | 'unknown' } }
 
 webmcp.onActivity(e => {});  // { type: 'activated' | 'cancelled', toolName } — tools of this document, any caller
-webmcp.getNativeTool(id);    // escape hatch: WebMCP.Tool | undefined (the newest native object for that id)
+webmcp.getNativeTool(id);    // escape hatch: NativeTool | undefined (the newest native object for that id)
 webmcp.destroy();            // removes listeners, cancels in-flight calls
 ```
 

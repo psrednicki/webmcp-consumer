@@ -8,6 +8,7 @@ import type {
   IssueSeverity,
   JsonObject,
   JsonValue,
+  NativeTool,
   Support,
   ToolCall,
   ToolDescriptor,
@@ -118,9 +119,16 @@ describe('WebMCPConsumer', () => {
   });
 
   test('getNativeTool is the only way to a native Tool', () => {
-    expectTypeOf(webmcp.getNativeTool).returns.toEqualTypeOf<WebMCP.Tool | undefined>();
+    expectTypeOf(webmcp.getNativeTool).returns.toEqualTypeOf<NativeTool | undefined>();
     expectTypeOf(webmcp.tools).toEqualTypeOf<ToolDescriptor[]>();
     expectTypeOf(webmcp.ready).toEqualTypeOf<Promise<void>>();
+  });
+
+  test('NativeTool and the official WebMCP.Tool are assignable to each other', () => {
+    expectTypeOf<NativeTool>().toExtend<WebMCP.Tool>();
+    expectTypeOf<WebMCP.Tool>().toExtend<NativeTool>();
+    expectTypeOf<keyof NativeTool>().toEqualTypeOf<keyof WebMCP.Tool>();
+    expectTypeOf<keyof NonNullable<NativeTool['annotations']>>().toEqualTypeOf<keyof WebMCP.ToolAnnotations>();
   });
 
   test('options', () => {

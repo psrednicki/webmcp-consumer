@@ -7,7 +7,7 @@
     "e2e/pages/*.js",
     "e2e/{extension,spikes/extension}/*.js",
     "scripts/*.ts",
-    "test/compat/client.ts"
+    "test/compat/*.ts"
   ],
   "project": ["**/*.{js,ts}", "!examples/**"],
   "playwright": false

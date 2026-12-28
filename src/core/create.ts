@@ -3,20 +3,14 @@
  * changes, reports issues and executes tools.
  */
 import { getModelContext } from './compat';
+import type { WebMCPConsumer } from './consumer';
 import { type ExecuteContext, executeTool, type InflightCall, MAX_DELAY_MS } from './execute';
 import { createIssue, mapGetToolsError } from './issues';
 import { emit, stateEvents, subscribe } from './listeners';
 import { INSTANCE_KEY_NAME, MARKER_VERSION } from './marker';
 import { detectSupport } from './support';
 import { ToolRegistry } from './tools';
-import type {
-  ActivityEvent,
-  CreateWebMCPOptions,
-  Support,
-  ToolsChangeEvent,
-  WebMCPConsumer,
-  WebMCPIssue,
-} from './types';
+import type { ActivityEvent, CreateWebMCPOptions, Support, ToolsChangeEvent, WebMCPIssue } from './types';
 
 /** Global marker of the shared instance (also read by the `/extension` probe). */
 const INSTANCE_KEY: unique symbol = Symbol.for(INSTANCE_KEY_NAME) as never;

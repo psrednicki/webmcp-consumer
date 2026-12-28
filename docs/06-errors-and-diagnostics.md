@@ -147,7 +147,7 @@ Checks run cheapest first. Each adds a `WebMCPIssue`:
    - no marker → `library-not-loaded`;
    - another marker version → `protocol-mismatch` (from the `/rpc` table);
    - the core `support` is unsupported → its issue (codes from the first table), as is. For `api-disabled` and
-     `browser-unsupported`, a second read-only probe in the MAIN world checks whether the page has the native
+     `browser-unsupported` (except on a Chrome known to be older than 157), a second read-only probe in the MAIN world checks whether the page has the native
      `document.modelContext`; if so → `content-script-too-early` instead (S1);
    - `executeScript` rejects → `explainChromeError(err)`.
 7. Result: `{ ok, issues, url?, chromeVersion }`. `ok` is `false` when any issue has severity `error`;

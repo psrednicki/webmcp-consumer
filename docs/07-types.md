@@ -37,12 +37,13 @@ Checked 2026-12-11 (read `index.d.ts` from the tarball; 0.2.1 is still the lates
 
 ## How we use the official types
 
-1. **`webmcp-types` as a `dependency`** (not a devDependency), range `~0.2.1`.
-   In 0.x every minor may break, and our emitted `.d.ts` must compile for the client. Types only — no bundle cost.
+1. **`webmcp-types` is a `devDependency`**, range `~0.2.1` (P42). It declares `document.modelContext` globally, so our
+   emitted `.d.ts` must not refer to it. A client with its own typing in `test/compat/own-types.ts` checks this.
 2. Import explicitly: `import type { WebMCP } from 'webmcp-types'`; never rely on the client's `compilerOptions.types`.
 3. **The public API does not expose `WebMCP.*` types directly.** Clients get our serializable types
-   (`ToolDescriptor`, `ToolResult`, `WebMCPIssue`). Official types are used internally and in one explicit escape hatch:
-   `webmcp.getNativeTool(id): WebMCP.Tool | undefined`. Upstream changes therefore rarely become breaking changes for us.
+   (`ToolDescriptor`, `ToolResult`, `WebMCPIssue`). Official types are used internally only. The explicit escape hatch is
+   `webmcp.getNativeTool(id): NativeTool | undefined`, our copy of the shape of `WebMCP.Tool`. A type test keeps the two
+   assignable to each other. Upstream changes therefore rarely become breaking changes for us.
    None of our types is called `WebMCP`: the instance type is `WebMCPConsumer`, so it never shadows the official namespace.
 4. `ToolDescriptor.annotations` keeps the official names (`readOnlyHint`, `untrustedContentHint`, `consequentialHint`,
    `debugging`) and is checked with `satisfies Record<keyof WebMCP.ToolAnnotations, boolean>`, so a new upstream flag
@@ -78,7 +79,7 @@ Checked 2026-12-11 (read `index.d.ts` from the tarball; 0.2.1 is still the lates
 - Everything that crosses a channel is `JsonValue`-compatible: schemas are typed `JsonObject` (not `object`, which also
   admits functions), and `WebMCPIssue.cause` is `{ name, message }`. A type test ensures `ToolDescriptor`, `ToolResult`
   and `WebMCPIssue` contain no functions, `Window` or `Tool`.
-- Public types: `WebMCPConsumer`, `CreateWebMCPOptions`, `ToolDescriptor`, `ToolsChangeEvent`, `ExecuteOptions`,
+- Public types: `WebMCPConsumer`, `NativeTool`, `CreateWebMCPOptions`, `ToolDescriptor`, `ToolsChangeEvent`, `ExecuteOptions`,
   `ToolCall`, `ToolResult`, `ActivityEvent`, `Support`, `WebMCPIssue`, `IssueCode`, `IssueSeverity`, `JsonValue`,
   `JsonObject`; `/rpc`: `Channel`, `RemoteWebMCPConsumer`, `RemoteWebMCPOptions`, `RpcMessage`; `/extension`: `DiagnoseReport`; `/utils`: `ToolDefinitionFormat`,
   `ToolDefinitions`, `ToolDefinitionByFormat`, `JsonSchemaToolDefinition`, `AnthropicToolDefinition`, `OpenAIToolDefinition`,

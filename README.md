@@ -29,7 +29,8 @@ permissions, messaging, UI and the model loop stay yours.
   `--enable-features=WebMCP`), or a page with an origin-trial token: your users then need no flag. Read
   [when your content script may run](#when-your-content-script-may-run) first.
 - A secure context: `https://` or `localhost`.
-- TypeScript 5.0 or newer if you use the types. The package is ESM only, plus an IIFE build for `executeScript`.
+- TypeScript 5.0 or newer if you use the types. They do not type `document.modelContext`: install `webmcp-types` for
+  that. The package is ESM only, plus an IIFE build for `executeScript`.
 
 ## Install
 

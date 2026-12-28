@@ -4,8 +4,6 @@
 
 ```ts
 
-import { WebMCP as WebMCP_2 } from 'webmcp-types';
-
 // @public
 export type Channel = {
     send(msg: unknown): void;
@@ -20,7 +18,7 @@ export function createRemoteWebMCP(channel: Channel, options?: RemoteWebMCPOptio
 export function exposeWebMCP(webmcp: RemoteWebMCPConsumer, channel: Channel): () => void;
 
 // @public
-export type RemoteWebMCPConsumer = Omit<WebMCPConsumer, "getNativeTool">;
+export type RemoteWebMCPConsumer = ConsumerBase;
 
 // @public
 export type RemoteWebMCPOptions = {

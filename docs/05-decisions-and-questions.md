@@ -65,6 +65,13 @@
 | P40 | `validateInput(tool, input)` returns **one `invalid-input` issue or `null`**. Its message lists the problems with their paths; there is no separate type for them |
 | P41 | A **broken page schema lets the input through** (`null`), like a missing one. There is no issue code for it |
 
+## Owner decisions — reported issues (2026-12-28)
+
+| # | Decision |
+|---|---|
+| P42 | `getNativeTool()` returns our own **`NativeTool`**, and `webmcp-types` moves to devDependencies: it declares `document.modelContext` globally, so any import of the library changed the client's types (#29). The subpaths need no DOM types |
+| P43 | A Chrome or Chromium **known to be older than 157 is unsupported even with the API** (#28). Without the API, only the `Google Chrome` brand counts: proposal E stays open |
+
 ## Technical decisions (recommendations)
 
 | # | Decision | Rationale |
@@ -77,7 +84,7 @@
 | D6 | Optional validation (`/validate`, peer `@cfworker/json-schema`) | Ajv does not work in MV3 due to CSP |
 | D7 | Build **ESM + IIFE, no CJS** (`dist/webmcp-consumer.iife.js`); confirmed by the owner 2026-12-11 | Browser-only library consumed by bundlers; Node ≥ 22.12 can `require()` ESM; CJS can be added later without breaking anyone, removing it would break |
 | D8 | Stack: TypeScript **6.0.x** for development (consumers ≥ 5.0, checked on 5.0 / 6.0 / 7.x), pnpm, tsdown, vitest, Playwright with **Chrome for Testing**, Biome, changesets; Node **22/24/26** in CI, 24 locally; confirmed by the owner 2026-12-11 | TS 7 is npm `latest`, but TypeDoc, api-extractor and the language server support TS ≤ 6; tsdown and vitest need Node ^22.12 / ^22.18 / ^24 / ≥ 26; branded Chrome ignores `--load-extension` |
-| D9 | Official `webmcp-types` (~0.2.1) as a **dependency**; the public API exposes our own serializable types, `WebMCP.Tool` only via `getNativeTool()` | Official, current types; upstream changes rarely break our API. Details: [07-types.md](07-types.md) |
+| D9 | Official `webmcp-types` (~0.2.1) as a **devDependency** (changed by P42); the public API exposes only our own types, with `NativeTool` for `getNativeTool()` | Official, current types inside; no global types and no breaking upstream changes for clients. Details: [07-types.md](07-types.md) |
 | D10 | Integration diagnostics in a separate `/extension` with **read-only** `chrome.*`; core stays `chrome`-free | Core stays agnostic, integrators still get clear manifest/permission messages |
 | D11 | One `WebMCPIssue` type (`code`, `severity`, `message`, `hint`, `docs`, `cause`) for all layers | One error-handling path for the client |
 

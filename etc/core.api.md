@@ -4,13 +4,25 @@
 
 ```ts
 
-import { WebMCP as WebMCP_2 } from 'webmcp-types';
-
 // @public
 export type ActivityEvent = {
     type: "activated" | "cancelled";
     toolName: string;
 };
+
+// @public
+interface ConsumerBase {
+    destroy(): void;
+    execute<T = unknown>(idOrName: string, input?: JsonObject | JsonValue[], options?: ExecuteOptions): ToolCall<T>;
+    readonly issues: WebMCPIssue[];
+    onActivity(listener: (event: ActivityEvent) => void): () => void;
+    onIssue(listener: (issue: WebMCPIssue) => void): () => void;
+    onStateChange(listener: () => void): () => void;
+    onToolsChange(listener: (event: ToolsChangeEvent) => void): () => void;
+    readonly ready: Promise<void>;
+    readonly support: Support;
+    readonly tools: ToolDescriptor[];
+}
 
 // @public
 export function createWebMCP(options?: CreateWebMCPOptions): WebMCPConsumer;
@@ -43,6 +55,24 @@ export type JsonObject = {
 // @public
 export type JsonValue = string | number | boolean | null | JsonValue[] | {
     [key: string]: JsonValue;
+};
+
+// @public
+export type NativeTool = {
+    readonly name: string;
+    readonly title: string;
+    readonly description: string;
+    readonly inputSchema: object | null;
+    readonly outputSchema: object | null;
+    readonly source: WindowProxy | null;
+    readonly window?: Window;
+    readonly origin: string;
+    readonly annotations: {
+        readOnlyHint?: boolean;
+        untrustedContentHint?: boolean;
+        consequentialHint?: boolean;
+        debugging?: boolean;
+    } | null;
 };
 
 // @public
@@ -104,19 +134,9 @@ export type ToolsChangeEvent = {
 };
 
 // @public
-export type WebMCPConsumer = {
-    readonly support: Support;
-    readonly issues: WebMCPIssue[];
-    readonly ready: Promise<void>;
-    readonly tools: ToolDescriptor[];
-    onStateChange(listener: () => void): () => void;
-    onToolsChange(listener: (event: ToolsChangeEvent) => void): () => void;
-    onIssue(listener: (issue: WebMCPIssue) => void): () => void;
-    onActivity(listener: (event: ActivityEvent) => void): () => void;
-    execute<T = unknown>(idOrName: string, input?: JsonObject | JsonValue[], options?: ExecuteOptions): ToolCall<T>;
-    getNativeTool(id: string): WebMCP_2.Tool | undefined;
-    destroy(): void;
-};
+export interface WebMCPConsumer extends ConsumerBase {
+    getNativeTool(id: string): NativeTool | undefined;
+}
 
 // @public
 export type WebMCPIssue = {
