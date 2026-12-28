@@ -1,8 +1,10 @@
 /**
- * Public types of the core. Everything a consumer receives is plain JSON (decision D4), except the native
- * `Tool` returned by the explicit escape hatch {@link WebMCPConsumer.getNativeTool}.
+ * Public types shared by every entry. Everything here is plain JSON (decision D4) and needs no DOM window types, so
+ * the subpaths also compile in a service worker. The page-only part is in `consumer.ts`.
+ *
+ * Never import `webmcp-types` in a file whose types are public: it declares `document.modelContext` globally, and
+ * the import would reach the client's whole program (P42).
  */
-import type { WebMCP } from 'webmcp-types';
 
 /**
  * A JSON value: what can cross `postMessage`, `chrome.runtime` messaging or `JSON.stringify` unchanged.
@@ -173,7 +175,7 @@ export type ToolsChangeEvent = {
 };
 
 /**
- * Options of a single {@link WebMCPConsumer.execute} call.
+ * Options of a single `execute()` call.
  *
  * @example
  * ```ts
@@ -262,17 +264,8 @@ export type CreateWebMCPOptions = {
   debug?: boolean | undefined;
 };
 
-/**
- * The consumer instance returned by {@link createWebMCP}. One shared instance per frame.
- *
- * @example
- * ```ts
- * const webmcp = createWebMCP();
- * await webmcp.ready;
- * const result = await webmcp.execute('search', { query: 'shoes' }).result;
- * ```
- */
-export type WebMCPConsumer = {
+/** What the consumer in the page and the remote one have in common. */
+export interface ConsumerBase {
   /** Synchronous support checks, updated by problems the first list read reveals. */
   readonly support: Support;
   /** Current problems and notices. */
@@ -299,8 +292,6 @@ export type WebMCPConsumer = {
    * only match). Waits for `ready` first.
    */
   execute<T = unknown>(idOrName: string, input?: JsonObject | JsonValue[], options?: ExecuteOptions): ToolCall<T>;
-  /** Escape hatch: the newest native `Tool` object for a current id. It never leaves the page. */
-  getNativeTool(id: string): WebMCP.Tool | undefined;
   /** Removes listeners and cancels in-flight calls, for every holder of the shared instance. */
   destroy(): void;
-};
+}

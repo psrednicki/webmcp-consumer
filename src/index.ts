@@ -3,6 +3,8 @@
  *
  * @packageDocumentation
  */
+
+export type { NativeTool, WebMCPConsumer } from './core/consumer';
 export { createWebMCP } from './core/create';
 export type {
   ActivityEvent,
@@ -17,6 +19,5 @@ export type {
   ToolDescriptor,
   ToolResult,
   ToolsChangeEvent,
-  WebMCPConsumer,
   WebMCPIssue,
 } from './core/types';

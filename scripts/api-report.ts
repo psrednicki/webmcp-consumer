@@ -21,6 +21,8 @@ for (const [subpath, target] of Object.entries<string | { types: string }>(pkg.e
       compiler: { tsconfigFilePath: resolve(root, 'tsconfig.json') },
       apiReport: {
         enabled: true,
+        // `ConsumerBase` holds most members of `WebMCPConsumer`: keep them in the report.
+        includeForgottenExports: name === 'core',
         reportFileName: name,
         reportFolder: resolve(root, 'etc'),
         reportTempFolder: resolve(root, 'node_modules/.cache/api-extractor'),
