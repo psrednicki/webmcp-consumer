@@ -63,6 +63,31 @@ describe('detectSupport', () => {
     expect(code()).toBe('browser-unsupported');
   });
 
+  it.each([
+    ['Chromium 151', brands(['Chromium', '151'])],
+    ['Chrome 156', brands(['Not)A;Brand', '8'], ['Chromium', '156'], ['Google Chrome', '156'])],
+  ])('browser-unsupported on %s, although the API exists', (label, userAgentData) => {
+    installFake();
+    stubNavigator({ userAgentData });
+    const support = detectSupport();
+    expect(support).toMatchObject({
+      supported: false,
+      issue: { code: 'browser-unsupported', hint: 'Chrome ≥ 157 is required.' },
+    });
+    expect(!support.supported && support.issue.message).toContain(`Chrome ${label.split(' ')[1]} is too old`);
+  });
+
+  it.each([
+    ['Chromium 157', { userAgentData: brands(['Chromium', '157']) }],
+    ['Chrome 160', { userAgentData: brands(['Chromium', '160'], ['Google Chrome', '160']) }],
+    ['no brands', { userAgentData: {} }],
+    ['an unreadable version', { userAgentData: brands(['Chromium', 'x']) }],
+  ])('is supported with the API on %s', (_label, extra) => {
+    installFake();
+    stubNavigator(extra);
+    expect(detectSupport()).toEqual({ supported: true });
+  });
+
   it('checks the API before the user agent', () => {
     installFake();
     stubNavigator({ userAgentData: brands(['Firefox', '1']) });

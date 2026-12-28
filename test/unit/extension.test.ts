@@ -318,6 +318,18 @@ describe('diagnoseTab', () => {
       },
     );
 
+    it('a Chrome that is too old → the core issue, although the page has the API', async () => {
+      vi.stubGlobal(
+        'navigator',
+        Object.assign(Object.create(navigator), { userAgentData: { brands: [{ brand: 'Chromium', version: '151' }] } }),
+      );
+      const chrome = installFakeChrome({ probe: missing('browser-unsupported'), page: true });
+      const report = await diagnoseTab(1);
+      expect(codes(report)).toEqual(['browser-unsupported']);
+      expect(report.chromeVersion).toBe(151);
+      expect(chrome.scripting?.executeScript).toHaveBeenCalledTimes(1);
+    });
+
     it('missing in the page too, or the page cannot be probed → the core issue', async () => {
       installFakeChrome({ probe: missing('api-disabled'), page: false });
       expect(codes(await diagnoseTab(1))).toEqual(['api-disabled']);

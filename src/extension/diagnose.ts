@@ -93,7 +93,7 @@ async function hiddenByEarlyScript(tabId: number): Promise<boolean> {
 }
 
 /** The probe: is the library loaded in the tab, which marker version, and its `support`. */
-async function probeTab(tabId: number, issues: WebMCPIssue[]): Promise<void> {
+async function probeTab(tabId: number, issues: WebMCPIssue[], chromeVersion: number): Promise<void> {
   let result: unknown;
   try {
     const [frame] = await chrome.scripting.executeScript({
@@ -122,7 +122,9 @@ async function probeTab(tabId: number, issues: WebMCPIssue[]): Promise<void> {
   }
   if (isSupport(outcome.support) && !outcome.support.supported && outcome.support.issue) {
     const { issue } = outcome.support;
-    const missing = issue.code === 'api-disabled' || issue.code === 'browser-unsupported';
+    // On a Chrome that is too old, the API in the page says nothing about when the content script ran.
+    const tooOld = chromeVersion > 0 && chromeVersion < MIN_CHROME;
+    const missing = !tooOld && (issue.code === 'api-disabled' || issue.code === 'browser-unsupported');
     issues.push(
       missing && (await hiddenByEarlyScript(tabId)) ? createExtensionIssue('content-script-too-early') : issue,
     );
@@ -261,7 +263,7 @@ export async function diagnoseTab(tabId: number): Promise<DiagnoseReport> {
 
   // 6. Probe.
   if (canProbe && chrome.scripting !== undefined && !issues.some((issue) => issue.severity === 'error')) {
-    await probeTab(tabId, issues);
+    await probeTab(tabId, issues, chromeVersion);
   }
   return report(issues, chromeVersion, rawUrl);
 }
