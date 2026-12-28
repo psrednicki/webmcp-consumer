@@ -71,6 +71,7 @@
 |---|---|
 | P42 | `getNativeTool()` returns our own **`NativeTool`**, and `webmcp-types` moves to devDependencies: it declares `document.modelContext` globally, so any import of the library changed the client's types (#29). The subpaths need no DOM types |
 | P43 | A Chrome or Chromium **known to be older than 157 is unsupported even with the API** (#28). Without the API, only the `Google Chrome` brand counts: proposal E stays open |
+| P44 | A tool that reports its own failure in the result (`isError`, `{ error }`) stays **`success`**, documented without a helper (#27): WebMCP defines no such field, and the shapes differ |
 
 ## Technical decisions (recommendations)
 

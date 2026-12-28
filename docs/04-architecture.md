@@ -92,6 +92,9 @@ Semantics:
 - `timeoutMs` defaults to 60 000; `Infinity` disables it (P21). Finite values are capped at
   2^31 - 1 ms, the longest delay a timer holds; so are `debounceMs` and `channelTimeoutMs` (there also `Infinity`). A `timeout` is not retriable: the tool may have run (P20).
 
+- `success` means that the call completed. A failure the tool reports in its own result (`{ error }`, MCP-style
+  `isError`) stays in `data`, because WebMCP defines no field for it (P44).
+
 ### `ToolDescriptor`
 ```ts
 type ToolDescriptor = {
