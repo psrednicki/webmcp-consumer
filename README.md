@@ -64,6 +64,9 @@ else console.warn(outcome.error.code, outcome.error.hint);
 - `execute(idOrName, input, options)` returns `{ result, cancel }`. `result` never rejects: it resolves to
   `success` (`data` is the parsed result, `raw` the string the browser returned), `navigated`, or `error`
   (an issue plus `execution` and `retriable`).
+- `success` means that the call completed, not that the tool did what you asked. A tool can report its own failure in
+  the result. WebMCP defines no field for it: common shapes are `{ error: '…' }` and the MCP style
+  `{ content: […], isError: true }`. Check `outcome.data?.isError === true` if your tools use that one.
 - A tool `id` includes a random consumer namespace, the frame, the name and a definition version. Running a stale `id` gives `not-found` instead of
   silently running a tool whose definition changed. Running by `name` uses the current definition.
 - Treat what the page returns as untrusted input, especially when `untrustedContentHint` is set, and ask the user
@@ -333,10 +336,14 @@ async function ask(question) {
 
   async function run({ name, input }) {
     const tool = tools.find((t) => t.id === idByName[name]);
-    if (!tool) return `There is no tool named ${name}.`;
-    if (needsConfirmation(tool) && !(await askUser(tool, input))) return 'The user declined this call.';
+    if (!tool) return { content: `There is no tool named ${name}.`, is_error: true };
+    if (needsConfirmation(tool) && !(await askUser(tool, input))) {
+      return { content: 'The user declined this call.' };
+    }
     const result = await webmcp.execute(tool.id, input).result;
-    return spotlight(truncate(result), { mode: 'marker' }).text;
+    // `success` only means that the call completed: a tool can still report a failure in its result.
+    const failed = result.status === 'error' || (result.status === 'success' && result.data?.isError === true);
+    return { content: spotlight(truncate(result), { mode: 'marker' }).text, is_error: failed };
   }
 
   for (let round = 0; round < 20; round++) {
@@ -352,7 +359,7 @@ async function ask(question) {
     const results = [];
     for (const block of response.content) {
       if (block.type !== 'tool_use') continue;
-      results.push({ type: 'tool_result', tool_use_id: block.id, content: await run(block) });
+      results.push({ type: 'tool_result', tool_use_id: block.id, ...(await run(block)) });
     }
     messages.push({ role: 'user', content: results });
   }

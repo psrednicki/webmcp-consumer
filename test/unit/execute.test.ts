@@ -127,6 +127,14 @@ describe('execute', () => {
     });
   });
 
+  it('keeps a failure the tool reports in its own result as success (P44)', async () => {
+    const webmcp = await setup();
+    const data = { content: [{ type: 'text', text: 'No matching row' }], isError: true };
+    fake.register({ name: 'fails', description: 'Reports a failure', execute: () => data });
+    await flush();
+    expect(await run(webmcp.execute('fails').result)).toEqual({ status: 'success', data, raw: JSON.stringify(data) });
+  });
+
   it('defaults timeoutMs to 60 000', async () => {
     const webmcp = await setup();
     const result = webmcp.execute('slow').result;

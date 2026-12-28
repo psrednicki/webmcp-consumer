@@ -87,6 +87,8 @@ Semantics:
   by support, issues and ordered IDs. Destruction clears tools and sets support to false with `cancelled`.
   Reusing a local consumer with an incompatible marker reports a blocking `multiple-instances` issue. Reload the page.
 - `onToolsChange` fires on changes only; read `tools` after `ready` for the initial list.
+- `success` means that the call completed. A failure the tool reports in its own result (`{ error }`, MCP-style
+  `isError`) stays in `data`, because WebMCP defines no field for it (P44).
 - `execute()` waits for `ready` before resolving the id or name, so a call made right after `createWebMCP()` does not
   fail with `not-found`. The timeout counts from the call (P22).
 - `timeoutMs` defaults to 60 000; `Infinity` disables it (P21). A `timeout` is not retriable: the tool may have run (P20).
