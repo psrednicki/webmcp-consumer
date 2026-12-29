@@ -291,7 +291,11 @@ export interface ConsumerBase {
   onToolsChange(listener: (event: ToolsChangeEvent) => void): () => void;
   /** Called for each new issue. Returns an unsubscribe function. */
   onIssue(listener: (issue: WebMCPIssue) => void): () => void;
-  /** Called when a tool of this document is activated or cancelled. Returns an unsubscribe function. */
+  /**
+   * Called when a tool of this document is activated or cancelled. Returns an unsubscribe function.
+   *
+   * @deprecated The new WebMCP API (Chrome 162+) has no such events. Without `document.modelContext` this never fires.
+   */
   onActivity(listener: (event: ActivityEvent) => void): () => void;
   /**
    * Executes a tool by id (exactly that definition) or by name (the current definition: the local tool, else the

@@ -34,6 +34,14 @@ export function toolFrame(tool: WebMCP.Tool): object | null {
   return (tool.source ?? tool.window ?? null) as object | null;
 }
 
+/**
+ * Whether the page registered the tool without `naturalLanguageProperties` (new API): no description, no schema, and
+ * results that need not be JSON. Such tools are for page code, so the library does not list them (P51).
+ */
+export function isForPageCode(tool: WebMCP.Tool): boolean {
+  return 'execute' in tool && tool.description === '' && tool.inputSchema == null;
+}
+
 /** A deep plain-JSON copy of a parsed schema, or `undefined` when absent or not a JSON object. */
 function toJsonObject(value: unknown): JsonObject | undefined {
   if (value == null || typeof value !== 'object' || Array.isArray(value)) return undefined;

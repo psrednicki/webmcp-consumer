@@ -33,7 +33,7 @@ The core stays free of `chrome.*`.
 
 ## Catalog — core (detected in the page)
 
-Checked in this order. Feature detection comes first: when `document.modelContext` exists, the user agent only
+Checked in this order. Feature detection comes first: when `document.modelContext` or `ToolSource` exists, the user agent only
 rules out a version known to be below 157; an unknown version counts as supported. When the API is missing, it picks
 the hint.
 
@@ -41,13 +41,13 @@ the hint.
 |---|---|---|
 | `wrong-context` | no `document` (service worker) or `location.protocol === 'chrome-extension:'` (side panel, popup) | "WebMCP only works in a page context. Run the library in a content script or use `/rpc`." |
 | `insecure-context` | `!isSecureContext` (http) | "WebMCP requires HTTPS or localhost." |
-| `legacy-api` | `navigator.modelContext` exists, `document.modelContext` does not | "Found `navigator.modelContext`: an old Chrome API or a page polyfill (e.g. MCP-B in the main world). This library uses only the native `document.modelContext` (Chrome ≥ 157)." |
-| `browser-unsupported` | no `document.modelContext`, and not Google Chrome ≥ 157 (`navigator.userAgentData`); or the API exists on Chrome or Chromium < 157, which expects JSON strings (#28) | "Chrome ≥ 157 is required." |
-| `api-disabled` | no `document.modelContext` on Google Chrome ≥ 157 | "Enable `chrome://flags/#enable-webmcp-testing` (command line: `--enable-features=WebMCP`), or the page needs an origin-trial token. With a token, run content scripts at `document_end` or later." |
+| `legacy-api` | `navigator.modelContext` exists, neither native API does | "Found `navigator.modelContext`: an old Chrome API or a page polyfill (e.g. MCP-B in the main world). This library uses only the native `document.modelContext` (Chrome ≥ 157) or `ToolSource` (Chrome ≥ 162)." |
+| `browser-unsupported` | neither native API, and not Google Chrome ≥ 157 (`navigator.userAgentData`); or the API exists on Chrome or Chromium < 157, which expects JSON strings (#28) | "Chrome ≥ 157 is required." |
+| `api-disabled` | neither native API on Google Chrome ≥ 157 | "Enable `chrome://flags/#enable-webmcp-testing` (command line: `--enable-features=WebMCP`, or `WebMCPv2` for the new API of Chrome ≥ 162), or the page needs an origin-trial token. With a token, run content scripts at `document_end` or later." |
 | `permissions-policy` | `getTools` / `executeTool` reject with `NotAllowedError`, or the `tools` policy is disabled | "The page or frame blocks WebMCP (`Permissions-Policy: tools`). Iframes need `allow=\"tools\"`." |
-| `invalid-option` | `getTools` rejects with `SecurityError` (an origin in `fromOrigins` is not potentially trustworthy), or another option is invalid | "Check the `createWebMCP()` options: `fromOrigins` must list https (or localhost) origins." |
+| `invalid-option` | `getTools` or `new ToolSource()` fails with `SecurityError` (an origin in `fromOrigins` is not potentially trustworthy), or another option is invalid | "Check the `createWebMCP()` options: `fromOrigins` must list https (or localhost) origins." |
 | `no-tools` (info) | API works, list empty after `ready`; removed when tools appear | "The page exposes no tools, or is still registering them." |
-| `cross-origin-hidden` (info) | the page has cross-origin iframes and `fromOrigins` is empty | "Cross-origin tools need `fromOrigins`, `exposedTo` on the page and `allow=\"tools\"`." |
+| `cross-origin-hidden` (info) | the page has cross-origin iframes and `fromOrigins` is empty | "Cross-origin tools need `fromOrigins` here and `exposedTo` on the page (`exposedToOrigins` with `window.toolManager`). Before Chrome 162 the iframe also needs `allow=\"tools\"`." |
 | `multiple-instances` (error) | incompatible local marker | "Reload the page and inject one library version." |
 | `multiple-instances` (warning) | `createWebMCP()` called a second time in the same frame | "The library was injected more than once. Reusing the existing instance; options of the second call were ignored: …" |
 
@@ -72,10 +72,10 @@ exception alone cannot establish that delivery failed. The page can still act af
 
 | Code | Source | Retriable | Hint |
 |---|---|---|---|
-| `not-found` | `NotFoundError`, unknown name, or a stale `id` (the definition changed) | no | "Refresh the list. The tool changed or belongs to another instance." |
+| `not-found` | `NotFoundError`, unknown name, a stale `id` (the definition changed), or `InvalidStateError` because the tool's document is gone | no | "Refresh the list. The tool changed or belongs to another instance." |
 | `ambiguous-name` | several tools share the name and none of them is local | no | "Several frames expose a tool with this name. Call it by id: …" |
 | `invalid-input` | `TypeError` from `executeTool` (the input is not a JSON object or array, P34), `DataError` (a form tool refused the input, e.g. `14:30:00Z` for a time field; on Chrome 157 `UnknownError` → `tool-failed`, P33), or `validateInput()` from `/validate` (the input does not match `inputSchema`; `message` lists the problems). The tool did not run | no | `/validate`: "Fix the values listed in `message`, or send `message` back to the model so it can correct its call. The tool did not run." `execute`: "Pass a plain JSON object or array that matches the tool's `inputSchema`. For a form tool, `format` can be a regular expression the value must match (e.g. `14:30` for a time field)." |
-| `tool-failed` | `OperationError`; `ToolExecutionError` on Chrome 162+ with the new API on; on Chrome 157 `UnknownError` (P33) | no | "The page's tool threw or returned a non-serializable result. Check the input against the tool's `inputSchema`. Chrome logs the tool's own error in the page's console." |
+| `tool-failed` | `OperationError`; `ToolExecutionError` on Chrome 162+ with the new API on (its `cause.message` is written by the page: untrusted); on Chrome 157 `UnknownError` (P33) | no | "The page's tool threw or returned a non-serializable result. Check the input against the tool's `inputSchema`. Chrome logs the tool's own error in the page's console." |
 | `timeout` | our timeout (`timeoutMs`, default 60 000) | no (it may have run, P20) | "The tool did not respond within `timeoutMs`. It may still have run; check before retrying." |
 | `cancelled` | `call.cancel()`, the caller's `signal` or consumer destruction | no | "The call was cancelled by the caller." |
 | `invalid-state` | `InvalidStateError` | yes | "The document is not active (e.g. in the bfcache). Retry when the page is active again." |
@@ -148,7 +148,7 @@ Checks run cheapest first. Each adds a `WebMCPIssue`:
    - another marker version → `protocol-mismatch` (from the `/rpc` table);
    - the core `support` is unsupported → its issue (codes from the first table), as is. For `api-disabled` and
      `browser-unsupported` (except on a Chrome known to be older than 157), a second read-only probe in the MAIN world checks whether the page has the native
-     `document.modelContext`; if so → `content-script-too-early` instead (S1);
+     `document.modelContext` or `ToolSource`; if so → `content-script-too-early` instead (S1);
    - `executeScript` rejects → `explainChromeError(err)`.
 7. Result: `{ ok, issues, url?, chromeVersion }`. `ok` is `false` when any issue has severity `error`;
    `chromeVersion` is the browser's major version (`0` when unknown).

@@ -2,12 +2,12 @@
  * `createWebMCP()`: one shared consumer instance per frame (global marker), which reads the tool list, tracks
  * changes, reports issues and executes tools.
  */
-import { getModelContext } from './compat';
 import type { WebMCPConsumer } from './consumer';
 import { type ExecuteContext, executeTool, type InflightCall, MAX_DELAY_MS } from './execute';
 import { createIssue, mapGetToolsError } from './issues';
 import { emit, stateEvents, subscribe } from './listeners';
 import { INSTANCE_KEY_NAME, MARKER_VERSION } from './marker';
+import { createNativeApi } from './native';
 import { detectSupport } from './support';
 import { ToolRegistry } from './tools';
 import type { ActivityEvent, CreateWebMCPOptions, Support, ToolsChangeEvent, WebMCPIssue } from './types';
@@ -101,7 +101,7 @@ function createInstance(options: CreateWebMCPOptions, onDestroy: () => void, blo
     : optionProblem
       ? { supported: false, issue: createIssue('invalid-option', { message: optionProblem }) }
       : detectSupport();
-  const modelContext = support.supported ? getModelContext() : undefined;
+  const api = support.supported ? createNativeApi(scope, fromOrigins) : undefined;
   const self = typeof window === 'undefined' ? globalThis : window;
   const registry = new ToolRegistry(self, scope === 'local' ? 'local' : 'all');
 
@@ -125,10 +125,10 @@ function createInstance(options: CreateWebMCPOptions, onDestroy: () => void, blo
   };
 
   const readOnce = async (): Promise<void> => {
-    if (destroyed || !modelContext || !support.supported) return;
-    let natives: Awaited<ReturnType<typeof modelContext.getTools>>;
+    if (destroyed || !api || !support.supported) return;
+    let natives: Awaited<ReturnType<typeof api.list>>;
     try {
-      natives = await modelContext.getTools(fromOrigins.length > 0 ? { fromOrigins: [...fromOrigins] } : {});
+      natives = await api.list();
     } catch (error) {
       if (destroyed) return;
       const issue = mapGetToolsError(error);
@@ -164,10 +164,6 @@ function createInstance(options: CreateWebMCPOptions, onDestroy: () => void, blo
     const wait = Math.min(debounceMs, Math.max(0, burstStart + debounceMs * MAX_WAIT_FACTOR - now));
     timer = setTimeout(() => void refresh(), wait);
   };
-  const onActivated = (event: Event): void =>
-    emit(activityListeners, { type: 'activated', toolName: String((event as ToolActivatedEvent).toolName) });
-  const onCancelled = (event: Event): void =>
-    emit(activityListeners, { type: 'cancelled', toolName: String((event as ToolCancelEvent).toolName) });
   // This document is going away: settle calls in flight so `/rpc` can deliver them first (spike S12), and abort
   // them, so a tool does not finish unobserved if the page comes back from the bfcache.
   const onPageHide = (): void => {
@@ -175,15 +171,10 @@ function createInstance(options: CreateWebMCPOptions, onDestroy: () => void, blo
   };
 
   if (!support.supported) addIssue(support.issue);
-  if (modelContext) {
-    // addEventListener only: assigning `ontoolchange` would replace the page's or another consumer's handler.
-    modelContext.addEventListener('toolchange', onToolChange);
-    modelContext.addEventListener('toolactivated', onActivated);
-    modelContext.addEventListener('toolcancel', onCancelled);
-    globalThis.addEventListener?.('pagehide', onPageHide);
-  }
+  const stopListening = api?.listen(onToolChange, (event) => emit(activityListeners, event));
+  if (api) globalThis.addEventListener?.('pagehide', onPageHide);
 
-  const ready: Promise<void> = modelContext
+  const ready: Promise<void> = api
     ? (async () => {
         await refresh();
         await delay(debounceMs);
@@ -200,7 +191,7 @@ function createInstance(options: CreateWebMCPOptions, onDestroy: () => void, blo
   void ready.then(state.notify);
 
   const ctx: ExecuteContext = {
-    modelContext,
+    api,
     ready,
     registry,
     inflight,
@@ -231,12 +222,8 @@ function createInstance(options: CreateWebMCPOptions, onDestroy: () => void, blo
       if (destroyed) return;
       destroyed = true;
       clearTimeout(timer);
-      if (modelContext) {
-        modelContext.removeEventListener('toolchange', onToolChange);
-        modelContext.removeEventListener('toolactivated', onActivated);
-        modelContext.removeEventListener('toolcancel', onCancelled);
-        globalThis.removeEventListener?.('pagehide', onPageHide);
-      }
+      stopListening?.();
+      globalThis.removeEventListener?.('pagehide', onPageHide);
       for (const call of [...inflight]) call.cancel('The instance was destroyed.');
       toolListeners.clear();
       issueListeners.clear();

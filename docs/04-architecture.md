@@ -70,7 +70,7 @@ const result = await call.result;
 // { status: 'navigated' }        — the tool's document navigated (null, an AbortError we did not cause, or pagehide)
 // { status: 'error', error: WebMCPIssue & { retriable: boolean; execution: 'not-started' | 'unknown' } }
 
-webmcp.onActivity(e => {});  // { type: 'activated' | 'cancelled', toolName } — tools of this document, any caller
+webmcp.onActivity(e => {});  // { type: 'activated' | 'cancelled', toolName } — tools of this document, any caller; deprecated (P52)
 webmcp.getNativeTool(id);    // escape hatch: NativeTool | undefined (the newest native object for that id)
 webmcp.destroy();            // removes listeners, cancels in-flight calls
 ```
@@ -138,6 +138,10 @@ Full catalog of codes and hints: [06-errors-and-diagnostics.md](06-errors-and-di
 ### Internals
 - Each list read maps native `Tool` objects to slots and keeps the **newest** native object per slot in page memory:
   `executeTool` needs it and `JSON.stringify(tool)` yields `{}`. `getNativeTool(id)` returns it.
+- `src/core/native.ts` hides which native API is in use (P48, P49). Below, `getTools()`, `executeTool()` and `toolchange`
+  stand for either. With `ToolSource` there is one source per window; the frame tree is walked at every read, on `load`
+  and once a second while the page has frames, because a frame nested in another document appears without an event.
+  A source without tools never fires, so the first read waits up to 100 ms for each.
 - `toolchange` → debounce (a burst is read at the latest after 10 windows) → full `getTools()` → diff by slot and
   definition fingerprint. Descriptors are frozen: the registry resolves names with the same objects clients get.
 - If `executeTool` rejects with `NotFoundError` while the definition is unchanged (a re-registration raced the call),
@@ -353,7 +357,7 @@ Run `node scripts/validation-cost.ts` after building to measure repeated referen
 The parent stops the experiment after 500 ms per fixture or at depth 24.
 
 ## Tests
-- Unit (vitest + a fake `document.modelContext`): diff, debounce, compat, error mapping, rpc.
+- Unit (vitest + a fake `document.modelContext` and a fake `ToolSource`): diff, debounce, compat, error mapping, rpc.
 - E2E (Playwright + Chrome for Testing stable and beta, with WebMCP enabled): test pages — imperative, declarative,
   same/cross-origin iframes, navigation, registration bursts. The core is testable **without an extension**
   (`page.addScriptTag` with the IIFE).

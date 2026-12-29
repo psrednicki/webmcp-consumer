@@ -4,7 +4,7 @@
  * (spike S10); the frame object `source ?? window` is stable and keys the frame number.
  */
 import type { WebMCP } from 'webmcp-types';
-import { readTool, toolFrame } from './compat';
+import { isForPageCode, readTool, toolFrame } from './compat';
 import type { ToolDescriptor, ToolsChangeEvent } from './types';
 
 type Entry = { descriptor: ToolDescriptor; native: WebMCP.Tool };
@@ -58,7 +58,7 @@ export class ToolRegistry {
     for (const native of natives) {
       const frame = toolFrame(native);
       // A tool whose document is no longer active cannot run (160 reports `source: null`).
-      if (frame === null) continue;
+      if (frame === null || isForPageCode(native)) continue;
       const local = frame === this.self;
       if (this.scope === 'local' && !local) continue;
       const definition = readTool(native);

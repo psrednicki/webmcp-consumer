@@ -113,8 +113,9 @@ Origins in `exposedTo` / `fromOrigins` must be potentially trustworthy (https or
 | 157 | minimum version of Google's example |
 | 159 | `outputSchema` — current stable (2026-12-11) |
 | 160 | `waitForToolsUntil`; `RegisteredTool` → `Tool`; `Tool.window` → `Tool.source`; `null` instead of `undefined` for `inputSchema` / `outputSchema` / `annotations`; `JSON.stringify(tool)` = `{}`, `structuredClone(tool)` throws. Stable on 2027-01-05 |
+| 162 | annotations of `document.modelContext` tools dropped; the new API behind `WebMCPv2`: `window.toolManager`, `ToolSource`, `Tool.execute()`, `ToolExecutionError` ([09-tool-source-plan.md](09-tool-source-plan.md)) |
 
-**Decision:** officially support **Chrome ≥ 157**; the compat layer only covers the differences between 157–159 and 160+
+**Decision:** officially support **Chrome ≥ 157**, with `ToolSource` as the fallback on 162+ (P48); the compat layer covers the differences between 157–159 and 160+
 (`window` / `source`, `undefined` / `null`). Events need no compat: they moved to `document.modelContext` in 156.
 
 ## Security guidance from Chrome docs

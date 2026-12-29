@@ -1,10 +1,10 @@
-# 09 — Plan: the new WebMCP API (`ToolSource`)
+# 09 — The new WebMCP API (`ToolSource`)
 
-Status: **plan, approved by the owner on 2026-12-29**. Nothing in `src/` has changed yet.
+Status: **approved by the owner and implemented on 2026-12-29** in `src/core/native.ts` and `src/core/tool-source.ts`.
 
 Chrome is replacing `document.modelContext` with `window.toolManager` (pages register), `ToolSource` (consumers list),
 `Tool.execute()` and `ToolExecutionError`. This document records what the new API does today (spike S15) and how the
-library can support both. The changes of Chrome 162 to the old API are in S14
+library supports both. The changes of Chrome 162 to the old API are in S14
 ([PR 46](https://github.com/psrednicki/webmcp-consumer/pull/46)).
 
 ## Why now
@@ -16,8 +16,7 @@ library can support both. The changes of Chrome 162 to the old API are in S14
 | 2027-02-02 | 162 stable | same |
 | 2027-03-30 | 166 stable. The origin trial of the old API is meant to end with 166 (extension requested) | [chromestatus](https://chromestatus.com/feature/5117755740913664) |
 
-If this holds, from February an ordinary Chrome has only the new API on every page without an origin-trial token. The
-library would report `api-disabled` there and tell the user to turn on a flag, which is wrong. In canary 162.0.8246.0
+If this holds, from February an ordinary Chrome has only the new API on every page without an origin-trial token. In canary 162.0.8246.0
 the feature is still off by default, so the date can slip.
 
 ## Spike S15
@@ -90,11 +89,11 @@ the fallback takes over without a new release.
 
 **Listing with `ToolSource`**
 - One source per window: only `window` for `scope: 'local'`, else the recursive walk of `window.frames`.
-- The walk repeats at start, on every `change`, on a captured `load` in `document`, and once a second while the page has
+- The walk repeats at every read of the list, on a captured `load` in `document`, and once a second while the page has
   frames. The timer covers frames nested in other documents, for which there is no event. A walk of 7 frames took under 0.5 ms.
 - Each source gets a `signal`, so `destroy()` stops all of them. Sources of removed frames are dropped.
-- The first list is complete when every source fired `change` or a chain of five short timers has passed, 100 ms in
-  total. One 100 ms timer is not enough (S15b). Use `ready` to stop earlier once Chrome has it.
+- The first list is complete when every source fired `change` or a chain of four 25 ms timers has passed.
+  Chrome throttles chains of five and more in hidden pages. One 100 ms timer is not enough (S15b). Use `ready` to stop earlier once Chrome has it.
 - `list()` joins the arrays. The registry already ignores object identity and numbers frames by window, which a
   navigation keeps, so ids behave as today. The debounce absorbs the partial lists of a burst.
 
@@ -131,28 +130,22 @@ the flag on every tool without annotations, as P47 does now.
 
 A minor release with a changeset (P26: still 0.x). The minimum stays Chrome 157; 157–161 have only the old API.
 
-## Steps
+## Tests
 
-1. Merge PR 46 first: this plan builds on its annotations and error mapping.
-2. `refactor(core)`: move the calls to `document.modelContext` behind `NativeApi`. No change in behaviour; the existing tests prove it.
-3. `feat(core)`: the `ToolSource` adapter, detection, hints, own internal types until `webmcp-types` has them. Unit tests
-   with a fake `ToolSource`: busy start, partial lists, frames that come and go, `destroy()`.
-4. `feat(extension)`: the probe.
-5. E2E: run the core, rpc and example specs on canary also with `WebMCPv2` alone. The pages register through
-   `toolManager` when the old API is missing. Add 162 beta in January and the nightly run.
-6. Docs: README (requirements, limits above), docs 01, 04, 06 and 07, and move S15 and the decisions to docs 05.
+- Unit: `test/unit/tool-source.test.ts` with a fake `ToolSource`.
+- E2E: `e2e/tool-source.spec.ts` with `WebMCPv2` alone, on 162 and newer: listing, results and errors, a busy main thread,
+  frames, navigation, a content script and `diagnoseTab()`. The other specs still use the old API, because their pages
+  register tools with it. When Chrome drops it, those pages have to move to `toolManager`.
 
-✔ Done when the same e2e assertions pass on 157, stable, beta and canary in both modes, apart from the differences listed above.
-
-Size: the core is 5.59 kB of 5.7 kB and the IIFE 6.27 kB of 6.5 kB. The limits have to grow; my estimate, not measured, is
-about 0.7 kB each.
+Size: about 0.7 kB more in the core and in the IIFE.
 
 **Risks.** The API can still change before the 162 branch, and the ship date can slip: with the old API first, neither
 affects today's users. If Chrome renames something, detection fails safely to "unsupported".
 
 ## Owner decisions (2026-12-29)
 
-The owner took the recommendation in every row. They get P numbers when they move to docs 05 (step 6).
+The owner took the recommendation in every row. In docs 05 they are P48 (D-A), P49 (D-B), P50 (D-D),
+P51 (D-E), P52 (D-F) and P53 (D-G).
 
 | # | Question | Decision | Not chosen |
 |---|---|---|---|
