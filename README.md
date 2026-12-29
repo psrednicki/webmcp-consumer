@@ -390,6 +390,8 @@ async function ask(question) {
   (for example "always allow on this site"). Tools with `consequentialHint` always need a confirmation. These hints come
   from the page, so a hostile page can lie.
 - `truncate(result, maxChars = 8000)` and `spotlight(result, { mode })` take a result or a string. Truncate first.
+  When `truncate` cuts a result with `isError: true`, the text starts with `The tool reported an error.`, because the cut
+  can remove the flag. Other failure shapes, such as `{ error }`, are not recognized.
   `spotlight` returns the marked `text` for the tool result and an `instruction` for the system prompt. It lowers the
   risk of prompt injection; it does not remove it.
 

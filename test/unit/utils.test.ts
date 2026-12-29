@@ -271,6 +271,43 @@ describe('truncate', () => {
     expect(truncate('a😀b', 3)).toBe('a😀');
   });
 
+  describe('MCP-style isError', () => {
+    const flagged = (isError: unknown, length = 9000): ToolResult => {
+      const data = { content: [{ type: 'text', text: 'y'.repeat(length) }], isError } as JsonObject;
+      return { status: 'success', data, raw: JSON.stringify(data) };
+    };
+
+    it('says so first when the text is cut, within maxChars', () => {
+      const text = truncate(flagged(true));
+      expect(text).toHaveLength(8000);
+      expect(text.startsWith('The tool reported an error.\n{"content"')).toBe(true);
+      expect(text).toMatch(/y\n\[truncated: \d+ characters in total\]$/);
+    });
+
+    it('leaves a text that fits unchanged: the flag is still in it', () => {
+      const result = flagged(true, 10);
+      expect(truncate(result)).toBe(JSON.stringify(result.status === 'success' && result.data));
+    });
+
+    it.each([false, 'true', 1, null])('adds nothing for isError: %j', (isError) => {
+      expect(truncate(flagged(isError))).toMatch(/^\{"content"/);
+    });
+
+    it('adds nothing for data without the flag at its root', () => {
+      for (const data of [null, 'text', [{ isError: true }], { result: { isError: true } }, { error: 'x' }]) {
+        const raw = JSON.stringify(data) + ' '.repeat(9000);
+        expect(truncate({ status: 'success', data, raw }).startsWith(JSON.stringify(data))).toBe(true);
+      }
+    });
+
+    it('stays within small limits', () => {
+      for (const limit of [0, 10, 28, 60, 67, 100]) {
+        expect(truncate(flagged(true), limit)).toHaveLength(limit);
+      }
+      expect(truncate(flagged(true), 60)).toMatch(/^The tool reported an error\.\n/);
+    });
+  });
+
   it('describes navigated and error results', () => {
     expect(truncate({ status: 'navigated' })).toContain('The page navigated');
     const error: ToolResult = {

@@ -72,6 +72,7 @@
 |---|---|
 | P42 | `getNativeTool()` returns our own **`NativeTool`**, and `webmcp-types` moves to devDependencies: it declares `document.modelContext` globally, so any import of the library changed the client's types (#29). The subpaths need no DOM types |
 | P44 | A tool that reports its own failure in the result (`isError`, `{ error }`) stays **`success`**, documented without a helper (#27): WebMCP defines no such field, and the shapes differ |
+| P45 | `truncate()` **keeps the information from `isError: true`** when it cuts a result (#37): the text starts with `The tool reported an error.` This narrows P44 to `status` and exports: there is still no helper, and `{ error }` is not recognized |
 
 ## Technical decisions (recommendations)
 

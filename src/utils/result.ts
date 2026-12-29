@@ -12,6 +12,14 @@ function toText(result: ToolResult | string): string {
   return `Error (${code}): ${message} ${hint}`;
 }
 
+const TOOL_ERROR = 'The tool reported an error.\n';
+
+/** Whether a completed call carries the MCP-style failure flag. `data` comes from the page, so it can be anything. */
+function hasErrorFlag(result: ToolResult | string): boolean {
+  if (typeof result === 'string' || result.status !== 'success') return false;
+  return (result.data as { isError?: unknown } | null | undefined)?.isError === true;
+}
+
 /** The first `length` UTF-16 units, without half of a surrogate pair at the end. */
 function cut(text: string, length: number): string {
   const last = text.charCodeAt(length - 1);
@@ -21,6 +29,9 @@ function cut(text: string, length: number): string {
 /**
  * The text of a result, at most `maxChars` characters long. A cut text ends with a note that gives its full length,
  * so the model knows something is missing. `navigated` and `error` results become a short English sentence.
+ *
+ * `isError: true` in an MCP-style result usually comes last, so a cut would remove it. Such a text starts with
+ * `The tool reported an error.` instead. A text that fits is never changed.
  *
  * Truncate before {@link spotlight}, not after: a cut would remove the closing marker.
  *
@@ -35,7 +46,9 @@ export function truncate(result: ToolResult | string, maxChars = 8000): string {
   const limit = Math.max(0, Math.floor(maxChars) || 0);
   if (text.length <= limit) return text;
   const note = `\n[truncated: ${text.length} characters in total]`;
-  return limit > note.length ? cut(text, limit - note.length) + note : cut(text, limit);
+  const lead = hasErrorFlag(result) ? TOOL_ERROR : '';
+  const room = limit - lead.length - note.length;
+  return room > 0 ? lead + cut(text, room) + note : cut(lead + text, limit);
 }
 
 const DATA_ONLY =
