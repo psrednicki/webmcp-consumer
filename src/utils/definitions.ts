@@ -107,6 +107,9 @@ const BUILD: {
  *   whole request over `oneOf`, `anyOf`, `allOf`, `not` or `enum` at the root of one schema, those keywords move to
  *   the description as text.
  *
+ * To add a prefix, e.g. one per tab, change `name` in copies of the tools before this call and pass all tools at once.
+ * A prefix added to the result can exceed the length limit, and cutting it again can make two names equal.
+ *
  * Names depend on the whole list: use the `idByName` that came with the definitions the model saw.
  *
  * @example

@@ -251,6 +251,9 @@ Checked on 2026-12-12: [Anthropic, define tools](https://platform.claude.com/doc
 [MCP 2026-07-28, tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools).
 - Characters that are not allowed become `_` and long names are cut. Repeated names get `_2`, `_3`…; a suffixed or
   rewritten name never takes the name of another tool, and a local tool keeps the plain name, like `execute(name)`.
+- There is no prefix option (#39). Clients prefix `name` in copies of the descriptors and convert all tools in one call:
+  the result is the same, and names stay unique whatever the prefixes. With one call per list, prefixes such as `t1` and
+  `t10` could still give equal names.
 - `idByName` has no prototype, so a made-up name such as `constructor` finds nothing.
 - A missing `inputSchema`, or one whose root is not an object schema, becomes `{ type: 'object', properties: {} }`.
   Malformed `properties` and `required` are dropped. One bad schema would otherwise fail the whole request.

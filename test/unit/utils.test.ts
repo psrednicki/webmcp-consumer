@@ -224,6 +224,27 @@ describe('needsConfirmation', () => {
 
 const success = (raw: string): ToolResult => ({ status: 'success', data: raw, raw });
 
+describe('toToolDefinitions: names with a prefix (README recipe)', () => {
+  const prefixed = (prefix: string, names: string[]): ToolDescriptor[] =>
+    names.map((name) => ({ ...tool(name, { id: `${prefix}:${name}` }), name: prefix + name }));
+
+  it('keeps long names unique and within the limit', () => {
+    const a = `${'a'.repeat(63)}a`;
+    const b = `${'a'.repeat(63)}b`;
+    const { definitions, idByName } = toToolDefinitions(prefixed('t1_', [a, b]), 'openai');
+    const names = definitions.map(({ name }) => name);
+    expect(names).toEqual([`t1_${'a'.repeat(61)}`, `t1_${'a'.repeat(59)}_2`]);
+    expect(names.map((name) => idByName[name])).toEqual([`t1_:${a}`, `t1_:${b}`]);
+  });
+
+  it('keeps the tools of several lists apart, whatever the prefixes', () => {
+    const tools = [...prefixed('t1', ['search', '0x']), ...prefixed('t10', ['search', 'x'])];
+    const { definitions, idByName } = toToolDefinitions(tools, 'openai');
+    expect(definitions.map(({ name }) => name)).toEqual(['t1search', 't10x', 't10search', 't10x_2']);
+    expect(definitions.map(({ name }) => idByName[name])).toEqual(tools.map(({ id }) => id));
+  });
+});
+
 describe('truncate', () => {
   it('returns short text unchanged', () => {
     expect(truncate('abc')).toBe('abc');

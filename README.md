@@ -372,6 +372,16 @@ async function ask(question) {
   `'json-schema'`. It rewrites names the format does not allow (`shop.search` → `shop_search`), gives a repeated name a
   suffix (`search_2`) and fills a missing `inputSchema`. Always run a call by `idByName[name]`: by name, a tool of
   another frame would lose to the local one.
+- To offer the tools of several tabs in one request, prefix the names before the call, not after, and convert all tools
+  together. The length limit and the suffixes then apply to the final names, and `idByName` has them:
+
+  ```js
+  // `tabs` is yours: [{ prefix: 't1_', webmcp }, { prefix: 't2_', webmcp: otherWebmcp }]
+  const tools = tabs.flatMap(({ prefix, webmcp }) => webmcp.tools.map((t) => ({ ...t, name: prefix + t.name })));
+  const { definitions, idByName } = toToolDefinitions(tools, 'openai');
+  ```
+
+  Use these copies only for the definitions. Run a call by its id, on the instance of the tab that has the tool.
 - Keep the mapping that accompanied the model request. Refresh definitions for subsequent requests.
 - Conversion does not resolve references or guarantee provider acceptance. A missing `$ref` target can invalidate
   a whole request. Inspect the final schema before submitting it, especially when root keywords moved into the
