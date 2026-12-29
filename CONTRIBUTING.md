@@ -37,7 +37,8 @@ commit message.
 | `pnpm size` | size budgets in `.size-limit.json`, minified and gzipped (run `pnpm build` first) |
 
 A nightly CI run repeats the e2e tests on Chrome for Testing beta and canary. To try canary locally:
-`pnpm e2e:install canary`, then `pnpm test:e2e --project=cft-canary`.
+`pnpm e2e:install canary`, then `pnpm test:e2e --project='cft-canary*'`. From Chrome 162, the project
+`cft-<channel>-new-api` runs the same tests with only the new API (`ToolSource`) turned on.
 
 ## Try a local build in your own project
 

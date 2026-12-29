@@ -12,7 +12,13 @@ import {
 
 /** Per-project option set in `playwright.config.ts`. */
 export type CftOptions = {
-  cft: { channel: string; buildId: string; executablePath: string };
+  cft: {
+    channel: string;
+    buildId: string;
+    executablePath: string;
+    /** Only the new API is on (`ToolSource`, no `document.modelContext`). */
+    newApi?: boolean;
+  };
 };
 
 /**
@@ -23,6 +29,11 @@ export function isChrome162(cft: CftOptions['cft']): boolean {
   return Number.parseInt(cft.buildId, 10) >= 162;
 }
 
+/** Whether this Chrome drops the annotations of the test pages' tools: 162+, but not with the new API alone. */
+export function dropsAnnotations(cft: CftOptions['cft']): boolean {
+  return isChrome162(cft) && !cft.newApi;
+}
+
 const PORT: number = Number(process.env.E2E_PORT ?? 4317);
 /** Primary origin of the e2e pages. */
 export const ORIGIN = `http://localhost:${PORT}`;
@@ -30,6 +41,9 @@ export const ORIGIN = `http://localhost:${PORT}`;
 export const OTHER_ORIGIN = `http://127.0.0.1:${PORT}`;
 
 export const ENABLE_WEBMCP = '--enable-features=WebMCP';
+export const ENABLE_NEW_API = '--enable-features=WebMCPv2';
+
+const enable = (cft: CftOptions['cft']): string => (cft.newApi ? ENABLE_NEW_API : ENABLE_WEBMCP);
 const EXTENSION_PATH: string = resolve(import.meta.dirname, 'spikes', 'extension');
 
 type ExtensionSession = {
@@ -62,7 +76,7 @@ export const test = base.extend<Fixtures & CftOptions>({
       const browser = await chromium.launch({
         executablePath: cft.executablePath,
         headless: true,
-        args: [...(flag ? [ENABLE_WEBMCP] : []), ...args],
+        args: [...(flag ? [enable(cft)] : []), ...args],
       });
       browsers.push(browser);
       return browser;
@@ -77,7 +91,7 @@ export const test = base.extend<Fixtures & CftOptions>({
         executablePath: cft.executablePath,
         headless: true,
         args: [
-          ...(flag ? [ENABLE_WEBMCP] : []),
+          ...(flag ? [enable(cft)] : []),
           `--disable-extensions-except=${path}`,
           `--load-extension=${path}`,
           ...args,

@@ -1,9 +1,9 @@
 // The library with the new API alone (`ToolSource`, no `document.modelContext`): Chrome 162+ with `WebMCPv2` only.
 import type { Browser, Page } from '@playwright/test';
-import { expect, inContentScript, isChrome162, ORIGIN, OTHER_ORIGIN, test } from './fixtures.ts';
+import { ENABLE_NEW_API, expect, inContentScript, isChrome162, ORIGIN, OTHER_ORIGIN, test } from './fixtures.ts';
 import { injectLibrary, prepareCoreExtension } from './library.ts';
 
-const V2_ONLY = { flag: false, args: ['--enable-features=WebMCPv2'] };
+const V2_ONLY = { flag: false, args: [ENABLE_NEW_API] };
 
 type V2Window = {
   v2: {

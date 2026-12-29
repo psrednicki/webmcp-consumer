@@ -49,6 +49,7 @@ Spec read at [33c77fa](https://github.com/webmachinelearning/webmcp/commit/33c77
 | h | Tool's document navigates, reloads or is removed | `AbortError` "Tool execution aborted.", as before (P31). A hash change does not matter |
 | h | Own document navigates | `pagehide` fires with the call in flight and a Port message still gets out (as S12). In the back/forward cache the source keeps its tools and works after the return |
 | h | Old `Tool` of a frame that navigated | `source` is `null`; `execute()` rejects with `InvalidStateError` |
+| i | What must a page give? | `naturalLanguageProperties` requires `description`, `inputSchema` and `outputSchema`; without one, `registerTool()` rejects with `TypeError`. `title` goes there too; next to `name` it is ignored |
 | i | Both APIs on | **Both list the same tools of a document**, old, new and form tools, whichever API registered them. `executeTool()` accepts a `Tool` of a `ToolSource`. Tools without `naturalLanguageProperties` run only through `Tool.execute()` |
 | i | Activity events | `document.modelContext` fires `toolactivated` for calls of both APIs. The new API has no such events; they were [removed from the spec](https://github.com/webmachinelearning/webmcp/pull/438) |
 | j | Form tools | New only: **not listed at all**; they stay with the old API and its origin trial. Both: a form that navigates gives `null` in both. Through `Tool.execute()` that looks like a tool returning nothing. `executeTool()` keeps them apart (`null` and `"null"`) |
@@ -134,8 +135,10 @@ A minor release with a changeset (P26: still 0.x). The minimum stays Chrome 157;
 
 - Unit: `test/unit/tool-source.test.ts` with a fake `ToolSource`.
 - E2E: `e2e/tool-source.spec.ts` with `WebMCPv2` alone, on 162 and newer: listing, results and errors, a busy main thread,
-  frames, navigation, a content script and `diagnoseTab()`. The other specs still use the old API, because their pages
-  register tools with it. When Chrome drops it, those pages have to move to `toolManager`.
+  frames, navigation, a content script and `diagnoseTab()`.
+- E2E: the project `cft-<channel>-new-api` runs all other specs, also `/rpc` and the example extension, with
+  `WebMCPv2` alone. Only the tests of form tools and `onActivity` are skipped. The test pages and the demo register with
+  either API.
 
 Size: about 0.7 kB more in the core and in the IIFE.
 

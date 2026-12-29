@@ -1,5 +1,5 @@
 // Core: support, listing, frames, scope and change tracking, with the IIFE injected into the e2e pages.
-import { ENABLE_WEBMCP, expect, isChrome162, ORIGIN, pageReady, test } from './fixtures.ts';
+import { dropsAnnotations, ENABLE_WEBMCP, expect, isChrome162, ORIGIN, pageReady, test } from './fixtures.ts';
 import { injectLibrary } from './library.ts';
 
 const childReady = () =>
@@ -29,8 +29,8 @@ test('lists the tools of a page as plain JSON', async ({ page, cft }, testInfo) 
     expect.stringMatching(/:0:throws:1$/),
   ]);
   const byName = Object.fromEntries(out.tools.map((t) => [t.name, t]));
-  const dropped = isChrome162(cft); // the page's annotations
-  const unknown = dropped ? { annotationsUnknown: true } : {};
+  const dropped = dropsAnnotations(cft);
+  const unknown = { annotationsUnknown: true };
   expect(byName.add).toEqual({
     id: expect.stringMatching(/:0:add:1$/),
     name: 'add',
@@ -51,17 +51,18 @@ test('lists the tools of a page as plain JSON', async ({ page, cft }, testInfo) 
       consequentialHint: !dropped,
       debugging: false,
     },
-    ...unknown,
+    ...(dropped && unknown),
     origin: ORIGIN,
     local: true,
   });
-  // No title, schema or annotations: omitted or defaulted on every Chrome version.
+  // No title, schema or annotations: omitted or defaulted on every Chrome version. The new API requires schemas.
   expect(byName.bare).toEqual({
     id: expect.stringMatching(/:0:bare:1$/),
     name: 'bare',
     description: 'No title, no schema, no annotations.',
+    ...(cft.newApi && { inputSchema: { type: 'object' }, outputSchema: {} }),
     annotations: { readOnlyHint: false, untrustedContentHint: false, consequentialHint: false, debugging: false },
-    ...unknown,
+    ...(isChrome162(cft) && unknown),
     origin: ORIGIN,
     local: true,
   });

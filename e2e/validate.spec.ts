@@ -16,7 +16,8 @@ for (const { path, name, valid, invalid, problem } of [
     problem: '- /note: ',
   },
 ]) {
-  test(`validateInput agrees with the tool ${name} (${path})`, async ({ page }) => {
+  test(`validateInput agrees with the tool ${name} (${path})`, async ({ page, cft }) => {
+    test.skip(cft.newApi === true && path === 'declarative-fields', 'The new API alone lists no form tools');
     const { validateInput }: typeof import('../src/validate/index') = await import(VALIDATE_URL);
     await page.goto(`${ORIGIN}/${path}.html`);
     await pageReady(page);

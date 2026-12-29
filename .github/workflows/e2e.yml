@@ -44,6 +44,6 @@ jobs:
       - name: Install system dependencies
         run: pnpm exec playwright install-deps chromium
       - name: Run e2e
-        run: pnpm test:e2e --project="cft-$CHANNEL"
+        run: pnpm test:e2e --project="cft-$CHANNEL" --project="cft-$CHANNEL-new-api*"
         env:
           CHANNEL: ${{ matrix.channel }}

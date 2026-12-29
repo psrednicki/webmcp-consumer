@@ -66,6 +66,11 @@ test('S12: content-script caller in the navigating document reports pagehide ove
   const page = await context.newPage();
   await page.goto(`${ORIGIN}/imperative.html`);
   await pageReady(page);
+  const read = () => serviceWorker.evaluate(() => (self as unknown as { spikeEvents: unknown[] }).spikeEvents);
+  const pagehide = expect.objectContaining({ event: 'pagehide' });
+  // Connect the Port first: the navigation can win a race against a Port that is still connecting.
+  await inContentScript(page, 'execute', { name: 'echo', input: {} });
+  await expect.poll(read).toContainEqual(expect.objectContaining({ event: 'execute-settled' }));
   const call = inContentScript(page, 'execute', {
     name: 'navigate',
     input: { mode: 'cross', returnAfterMs: 3000 },
@@ -75,8 +80,7 @@ test('S12: content-script caller in the navigating document reports pagehide ove
   );
   await page.waitForURL('**/landing.html');
   const caller = await call;
-  await page.waitForTimeout(500);
-  const events = await serviceWorker.evaluate(() => (self as unknown as { spikeEvents: unknown[] }).spikeEvents);
+  await expect.poll(read).toContainEqual(pagehide);
+  const events = await read();
   await record(testInfo, 's12-content-script', { caller, events });
-  expect(events).toContainEqual(expect.objectContaining({ event: 'pagehide' }));
 });

@@ -2,7 +2,7 @@
 // The panel page is opened as a normal tab, pinned to the demo tab with `?tabId=`.
 
 import type { Locator, Page, Worker } from '@playwright/test';
-import { type CftOptions, expect, isChrome162, ORIGIN, OTHER_ORIGIN, test } from './fixtures.ts';
+import { type CftOptions, dropsAnnotations, expect, ORIGIN, OTHER_ORIGIN, test } from './fixtures.ts';
 import { prepareExampleExtension } from './library.ts';
 
 /** The id of the tab showing `url`. */
@@ -14,9 +14,9 @@ function tabId(serviceWorker: Worker, url: string): Promise<number> {
   }, url);
 }
 
-/** Runs a tool that is not consequential. Chrome 162+ hides that from the panel, so it asks first. */
+/** Runs a tool that is not consequential. Chrome 162+ hides that with the old API, so the panel asks first. */
 async function runHarmless(tool: Locator, cft: CftOptions['cft']): Promise<void> {
-  if (isChrome162(cft)) tool.page().once('dialog', (dialog) => dialog.accept());
+  if (dropsAnnotations(cft)) tool.page().once('dialog', (dialog) => dialog.accept());
   await tool.getByRole('button', { name: 'Run' }).click();
 }
 
@@ -43,7 +43,7 @@ test('lists, runs and diagnoses the demo page tools', async ({ launchWithExtensi
   await expect(panel.locator('#status')).toHaveText('3 tools on this page.');
   const tools = panel.locator('li.tool');
   await expect(tools.locator('strong')).toHaveText(['Add a to-do', 'Clear all to-dos', 'List to-dos']);
-  const badges = (hint: string) => (isChrome162(cft) ? [] : [hint]);
+  const badges = (hint: string) => (dropsAnnotations(cft) ? [] : [hint]);
   await expect(tools.filter({ hasText: 'List to-dos' }).locator('.badge')).toHaveText(badges('readOnlyHint'));
   await expect(tools.filter({ hasText: 'Clear all to-dos' }).locator('.badge')).toHaveText(badges('consequentialHint'));
 
@@ -168,10 +168,13 @@ test('a change of the tool list keeps the results and inputs of the other tools'
   await demo.evaluate(async () => {
     const controller = new AbortController();
     Object.assign(globalThis, { removeExtra: () => controller.abort() });
-    await document.modelContext!.registerTool(
-      { name: 'a_extra', description: 'Extra tool', execute: () => 'extra' },
-      { signal: controller.signal },
-    );
+    const { signal } = controller;
+    const tool = { name: 'a_extra', execute: () => 'extra' };
+    const { toolManager } = window as unknown as { toolManager?: { registerTool(tool: object): Promise<void> } };
+    if (toolManager) {
+      const about = { description: 'Extra tool', inputSchema: { type: 'object' }, outputSchema: {} };
+      await toolManager.registerTool({ ...tool, signal, naturalLanguageProperties: about });
+    } else await document.modelContext!.registerTool({ ...tool, description: 'Extra tool' }, { signal });
   });
   await expect(tools.locator('strong')).toHaveText(['a_extra', 'Add a to-do', 'Clear all to-dos', 'List to-dos']);
   await expect(list.locator('pre')).toContainText('Try the side panel');
