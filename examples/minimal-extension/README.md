@@ -8,7 +8,8 @@ wrong when it cannot reach them. Plain JavaScript and HTML: no framework, no bun
 - `extension/sidepanel.js`: side panel. Connects to the tab with `createRemoteWebMCP()`, lists the tools, runs them
   (asking first when a tool has `consequentialHint`), and calls `diagnoseTab()` from `webmcp-consumer/extension`.
 - `extension/sw.js`: service worker. Only opens the side panel when you click the toolbar icon.
-- `demo/`: a page that registers three tools (a to-do list), served on `http://localhost:8080`.
+- `demo/`: a page that registers three tools (a to-do list), served on `http://localhost:8080`. It uses
+  `window.toolManager` (Chrome 162+) when there is one, else `document.modelContext`.
 
 ## Run it
 
@@ -33,7 +34,7 @@ You need Node.js 22.18+ or 24.11+, [pnpm](https://pnpm.io/installation) and Chro
    <http://localhost:8080> (set `PORT` to change it).
 
 3. Turn on WebMCP in Chrome: open `chrome://flags/#enable-webmcp-testing`, set it to **Enabled** and relaunch.
-   Or start Chrome with `--enable-features=WebMCP`.
+   Or start Chrome with `--enable-features=WebMCP` (Chrome 162+: `--enable-features=WebMCPv2` for the new API alone).
 
 4. Load the extension: open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and select
    `examples/minimal-extension/extension`.
