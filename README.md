@@ -62,6 +62,9 @@ else console.warn(outcome.error.code, outcome.error.hint);
 
 - `tools` are frozen plain objects (`ToolDescriptor`): `id`, `name`, `title`, `description`, `inputSchema`,
   `annotations` (`readOnlyHint`, `untrustedContentHint`, `consequentialHint`, `debugging`), `origin`, `local`.
+- Chrome 162 and newer drop the annotations of tools registered with `document.modelContext`. Such a tool has
+  `annotationsUnknown: true` and all its hints are `false`, also for a tool the page marked as consequential. Ask the
+  user before running it; `needsConfirmation()` always does.
 - `execute(idOrName, input, options)` returns `{ result, cancel }`. `result` never rejects: it resolves to
   `success` (`data` is the parsed result, `raw` the string the browser returned), `navigated`, or `error`
   (an issue plus `execution` and `retriable`).
@@ -387,8 +390,8 @@ async function ask(question) {
   a whole request. Inspect the final schema before submitting it, especially when root keywords moved into the
   description. Exclude incompatible tools and their mappings. Keep the original schema for input validation.
 - `needsConfirmation(tool, { allow })` is `false` for `readOnlyHint` tools and for those your `allow(tool)` accepts
-  (for example "always allow on this site"). Tools with `consequentialHint` always need a confirmation. These hints come
-  from the page, so a hostile page can lie.
+  (for example "always allow on this site"). Tools with `consequentialHint` always need a confirmation. So do tools
+  with `annotationsUnknown`. The hints come from the page, so a hostile page can lie.
 - `truncate(result, maxChars = 8000)` and `spotlight(result, { mode })` take a result or a string. Truncate first.
   When `truncate` cuts a result with `isError: true`, the text starts with `The tool reported an error.`, because the cut
   can remove the flag. Other failure shapes, such as `{ error }`, are not recognized.

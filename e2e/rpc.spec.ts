@@ -130,7 +130,7 @@ test('checkout approval cannot cross a shop switch on the same tab', async ({ la
     const { remote } = await e2e.remote(url);
     await remote.ready;
     const tool = remote.tools.find((t) => t.name === 'checkout');
-    if (!tool?.annotations.consequentialHint) throw new Error('Missing checkout');
+    if (!tool?.annotations.consequentialHint && !tool?.annotationsUnknown) throw new Error('Missing checkout');
     const closed = new Promise<number>((resolve) => {
       remote.onStateChange(() => {
         if (!remote.support.supported && remote.support.issue.code === 'channel-closed') resolve(remote.tools.length);

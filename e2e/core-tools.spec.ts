@@ -1,11 +1,11 @@
 // Core: support, listing, frames, scope and change tracking, with the IIFE injected into the e2e pages.
-import { expect, ORIGIN, pageReady, test } from './fixtures.ts';
+import { ENABLE_WEBMCP, expect, isChrome162, ORIGIN, pageReady, test } from './fixtures.ts';
 import { injectLibrary } from './library.ts';
 
 const childReady = () =>
   (document.getElementById('child') as HTMLIFrameElement | null)?.contentWindow?.spike?.ready === true;
 
-test('lists the tools of a page as plain JSON', async ({ page }, testInfo) => {
+test('lists the tools of a page as plain JSON', async ({ page, cft }, testInfo) => {
   await page.goto(`${ORIGIN}/imperative.html`);
   await pageReady(page);
   await injectLibrary(page);
@@ -29,6 +29,8 @@ test('lists the tools of a page as plain JSON', async ({ page }, testInfo) => {
     expect.stringMatching(/:0:throws:1$/),
   ]);
   const byName = Object.fromEntries(out.tools.map((t) => [t.name, t]));
+  const dropped = isChrome162(cft); // the page's annotations
+  const unknown = dropped ? { annotationsUnknown: true } : {};
   expect(byName.add).toEqual({
     id: expect.stringMatching(/:0:add:1$/),
     name: 'add',
@@ -43,7 +45,13 @@ test('lists the tools of a page as plain JSON', async ({ page }, testInfo) => {
     ...(testInfo.project.name === 'cft-157'
       ? {}
       : { outputSchema: { type: 'object', properties: { sum: { type: 'number' } } } }),
-    annotations: { readOnlyHint: false, untrustedContentHint: true, consequentialHint: true, debugging: false },
+    annotations: {
+      readOnlyHint: false,
+      untrustedContentHint: !dropped,
+      consequentialHint: !dropped,
+      debugging: false,
+    },
+    ...unknown,
     origin: ORIGIN,
     local: true,
   });
@@ -53,11 +61,51 @@ test('lists the tools of a page as plain JSON', async ({ page }, testInfo) => {
     name: 'bare',
     description: 'No title, no schema, no annotations.',
     annotations: { readOnlyHint: false, untrustedContentHint: false, consequentialHint: false, debugging: false },
+    ...unknown,
     origin: ORIGIN,
     local: true,
   });
-  expect(byName.debug_dump?.annotations.debugging).toBe(true);
-  expect(byName.echo?.annotations.readOnlyHint).toBe(true);
+  expect(byName.debug_dump?.annotations.debugging).toBe(!dropped);
+  expect(byName.echo?.annotations.readOnlyHint).toBe(!dropped);
+});
+
+test('reads the annotations of tools from window.toolManager (162+)', async ({ launchChrome, cft }) => {
+  test.skip(!isChrome162(cft), 'Chrome 162 adds window.toolManager');
+  const browser = await launchChrome({ flag: false, args: [`${ENABLE_WEBMCP},WebMCPv2`] });
+  const page = await browser.newPage();
+  await page.goto(`${ORIGIN}/landing.html`);
+  await injectLibrary(page);
+  const out = await page.evaluate(async () => {
+    type Manager = { registerTool(tool: object): Promise<void> };
+    const { toolManager } = window as unknown as { toolManager: Manager };
+    const register = (name: string, annotations: object | undefined, execute: () => unknown) => {
+      const schema = { type: 'object', properties: {} };
+      const naturalLanguageProperties = { description: 'd', inputSchema: schema, outputSchema: schema, annotations };
+      return toolManager.registerTool({ name, naturalLanguageProperties, execute });
+    };
+    await register('buy', { effectHint: 'consequential', outputTrustHint: 'untrusted' }, () => ({ ok: true }));
+    await register('look', { effectHint: 'none', audienceHint: 'developer' }, () => {
+      throw new Error('boom');
+    });
+    await register('plain', undefined, () => 'ok');
+    const webmcp = window.WebMCPConsumer.createWebMCP();
+    await webmcp.ready;
+    const tools = webmcp.tools.map(({ name, annotations, annotationsUnknown }) => {
+      const hints = Object.entries(annotations).filter(([, on]) => on);
+      return { name, hints: hints.map(([hint]) => hint).sort(), unknown: annotationsUnknown === true };
+    });
+    return { tools, buy: await webmcp.execute('buy').result, look: await webmcp.execute('look').result };
+  });
+  expect(out.tools).toEqual([
+    { name: 'buy', hints: ['consequentialHint', 'untrustedContentHint'], unknown: false },
+    { name: 'look', hints: ['debugging', 'readOnlyHint'], unknown: false },
+    { name: 'plain', hints: [], unknown: true },
+  ]);
+  expect(out.buy).toMatchObject({ status: 'success', data: { ok: true } });
+  expect(out.look).toMatchObject({
+    status: 'error',
+    error: { code: 'tool-failed', cause: { name: 'ToolExecutionError' } },
+  });
 });
 
 test('tracks added, removed and changed tools', async ({ page }) => {
@@ -167,7 +215,7 @@ test("scope 'local' lists only this frame's tools", async ({ page }) => {
   expect(names.every((name) => name.startsWith('top_') || name === 'shared_name')).toBe(true);
 });
 
-test('reports cross-origin-hidden, and lists opted-in cross-origin tools with fromOrigins', async ({ page }) => {
+test('reports cross-origin-hidden, and lists opted-in cross-origin tools with fromOrigins', async ({ page, cft }) => {
   await page.goto(`${ORIGIN}/iframe-cross.html`);
   await pageReady(page);
   const otherOrigin = await page.evaluate(() => window.otherOrigin ?? '');
@@ -190,11 +238,13 @@ test('reports cross-origin-hidden, and lists opted-in cross-origin tools with fr
   expect(out.before.names.every((name) => name.startsWith('top_'))).toBe(true);
   expect(out.issues).toEqual([]);
   expect(out.remote).toContain('xo_echo');
-  expect(out.remote.some((name) => name.startsWith('xna_') || name.startsWith('xne_'))).toBe(false);
+  expect(out.remote.some((name) => name.startsWith('xne_'))).toBe(false);
+  // Since 162 a frame needs no `allow="tools"`.
+  expect(out.remote.some((name) => name.startsWith('xna_'))).toBe(isChrome162(cft));
   expect(out.echo).toMatchObject({ status: 'success', data: { echo: { text: 'x' } } });
 });
 
-test('reports permissions-policy on a page that blocks tools', async ({ page }) => {
+test('reports permissions-policy on a page that blocks tools (before 162)', async ({ page, cft }) => {
   await page.goto(`${ORIGIN}/blocked.html`);
   await pageReady(page);
   await injectLibrary(page);
@@ -204,6 +254,12 @@ test('reports permissions-policy on a page that blocks tools', async ({ page }) 
     const result = await webmcp.execute('blocked_echo').result;
     return { support: webmcp.support, codes: webmcp.issues.map((i) => i.code), result };
   });
+  if (isChrome162(cft)) {
+    // The `tools` policy is gone: the header has no effect.
+    expect(out.support).toEqual({ supported: true });
+    expect(out.result).toMatchObject({ status: 'success' });
+    return;
+  }
   expect(out.support).toMatchObject({
     supported: false,
     issue: { code: 'permissions-policy', cause: { name: 'NotAllowedError' } },

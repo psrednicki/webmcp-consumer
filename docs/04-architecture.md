@@ -109,6 +109,7 @@ type ToolDescriptor = {
     consequentialHint: boolean;
     debugging: boolean;
   };
+  annotationsUnknown?: true;  // the browser gave none and may have dropped the page's (Chrome 162+, P47)
   origin: string;
   local: boolean;         // registered by this frame (source === window)
 };
@@ -149,6 +150,7 @@ Full catalog of codes and hints: [06-errors-and-diagnostics.md](06-errors-and-di
   page returns from the bfcache.
 - Compat layer (Chrome ≥ 157): `source ?? window`; `== null` checks, because 157–159 return `undefined` where 160+
   returns `null`; an empty `title` is omitted; the result string goes through `JSON.parse` with a fallback to the raw string (tools may return plain strings, S6);
+  the string annotations of Chrome 162+ map to our boolean hints (S14);
   `null` and an `AbortError` we did not cause → `navigated` (P31); 157's `UnknownError` → `tool-failed` (P33).
 - Listeners use `addEventListener` only — never `ontoolchange = …`, which would replace the page's or another
   consumer's handler.
@@ -263,7 +265,7 @@ Checked on 2026-12-12: [Anthropic, define tools](https://platform.claude.com/doc
 - `strict: false` is explicit: the Responses API otherwise tries to turn the page's schema into a strict one.
 - `'mcp'` leaves `outputSchema` out: a server that declares one must return matching `structuredContent`.
 
-**`needsConfirmation(tool, { allow }?)`** → boolean (P37): `consequentialHint` → always `true`; `readOnlyHint` → `false`;
+**`needsConfirmation(tool, { allow }?)`** → boolean (P37): `consequentialHint` or `annotationsUnknown` (P47) → always `true`; `readOnlyHint` → `false`;
 otherwise `true` unless `allow(tool)` returns `true`.
 
 **`truncate(result, maxChars = 8000)`** → string, **`spotlight(result, { mode: 'marker' | 'base64' })`** →

@@ -5,9 +5,24 @@
  *   a spread or `JSON.stringify` would leak or choke on `window`.
  * - 159 returns a `Tool` object with getters, `null` for absent fields and the frame in `window`.
  * - 160 renames `window` to `source`.
+ * - 162 ignores the annotations a page gives to `document.modelContext.registerTool()`. Tools of its new API
+ *   (`window.toolManager`) have annotations with other names and string values.
  */
 import type { WebMCP } from 'webmcp-types';
 import type { JsonObject, ToolDescriptor } from './types';
+
+type UserAgentData = { brands?: { brand: string; version: string }[] };
+
+/** Major version of a brand from `navigator.userAgentData`, if the browser reports it. */
+export function brandMajor(name: string): number | undefined {
+  const data = (globalThis.navigator as { userAgentData?: UserAgentData } | undefined)?.userAgentData;
+  const brand = data?.brands?.find((b) => b.brand === name);
+  const major = brand ? Number.parseInt(brand.version, 10) : Number.NaN;
+  return Number.isFinite(major) ? major : undefined;
+}
+
+/** First Chrome that drops annotations given to `document.modelContext.registerTool()`. */
+const DROPS_ANNOTATIONS = 162;
 
 /** The native API of this document, if any. */
 export function getModelContext(): WebMCP.ModelContext | undefined {
@@ -29,23 +44,30 @@ function toJsonObject(value: unknown): JsonObject | undefined {
   }
 }
 
+/** Annotations as Chrome 162+ returns them for tools of `window.toolManager`; `webmcp-types` does not have them yet. */
+type EnumAnnotations = { effectHint?: unknown; outputTrustHint?: unknown; audienceHint?: unknown };
+
 /** The definition of a tool as plain JSON, without the id and frame-dependent fields. */
 export type ToolDefinition = Omit<ToolDescriptor, 'id' | 'local'>;
 
 /** Reads every field explicitly (never spread a native tool). */
 export function readTool(tool: WebMCP.Tool): ToolDefinition {
-  const annotations = tool.annotations ?? undefined;
+  const annotations = (tool.annotations ?? undefined) as (WebMCP.ToolAnnotations & EnumAnnotations) | undefined;
   const definition: ToolDefinition = {
     name: String(tool.name),
     description: String(tool.description ?? ''),
     annotations: {
-      readOnlyHint: annotations?.readOnlyHint === true,
-      untrustedContentHint: annotations?.untrustedContentHint === true,
-      consequentialHint: annotations?.consequentialHint === true,
-      debugging: annotations?.debugging === true,
+      readOnlyHint: annotations?.readOnlyHint === true || annotations?.effectHint === 'none',
+      untrustedContentHint: annotations?.untrustedContentHint === true || annotations?.outputTrustHint === 'untrusted',
+      consequentialHint: annotations?.consequentialHint === true || annotations?.effectHint === 'consequential',
+      debugging: annotations?.debugging === true || annotations?.audienceHint === 'developer',
     } satisfies Record<keyof WebMCP.ToolAnnotations, boolean>,
     origin: String(tool.origin ?? ''),
   };
+  // Before 162, no annotations means that the page gave none.
+  if (!annotations && (brandMajor('Google Chrome') ?? brandMajor('Chromium') ?? 0) >= DROPS_ANNOTATIONS) {
+    definition.annotationsUnknown = true;
+  }
   // An absent title is '' on every version: omit it.
   if (typeof tool.title === 'string' && tool.title !== '') definition.title = tool.title;
   const inputSchema = toJsonObject(tool.inputSchema);

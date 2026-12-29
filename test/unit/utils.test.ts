@@ -220,6 +220,12 @@ describe('needsConfirmation', () => {
     expect(needsConfirmation(annotated({ consequentialHint: true, readOnlyHint: true }), { allow })).toBe(true);
     expect(allow).not.toHaveBeenCalled();
   });
+
+  it('annotationsUnknown always asks: the tool may be consequential', () => {
+    const allow = vi.fn(() => true);
+    expect(needsConfirmation(tool('t', { annotationsUnknown: true }), { allow })).toBe(true);
+    expect(allow).not.toHaveBeenCalled();
+  });
 });
 
 const success = (raw: string): ToolResult => ({ status: 'success', data: raw, raw });

@@ -137,8 +137,10 @@ async function runTool(tool, text, output, button, cancel) {
     output.textContent = 'The input is not valid JSON.';
     return;
   }
-  // The page marks irreversible tools with consequentialHint: ask before running them.
-  if (tool.annotations.consequentialHint && !confirm(`"${tool.name}" may have irreversible effects. Run it?`)) return;
+  // The page marks irreversible tools with consequentialHint: ask before running them. Chrome 162 and newer can drop
+  // the page's annotations, so ask then too.
+  const ask = tool.annotations.consequentialHint || tool.annotationsUnknown;
+  if (ask && !confirm(`"${tool.name}" may have irreversible effects. Run it?`)) return;
   button.disabled = true;
   output.textContent = 'Running…';
   // Execute by id: if the page re-registered the tool meanwhile, this reports `not-found`

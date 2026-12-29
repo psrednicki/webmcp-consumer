@@ -272,6 +272,7 @@ describe('mapExecuteError', () => {
     [new TypeError('bad input'), 'invalid-input'],
     [dom('DataError'), 'invalid-input'],
     [dom('OperationError'), 'tool-failed'],
+    [dom('ToolExecutionError'), 'tool-failed'],
     [dom('UnknownError'), 'tool-failed'],
     [dom('NotFoundError'), 'not-found'],
     [dom('NotAllowedError'), 'permissions-policy'],

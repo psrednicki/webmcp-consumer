@@ -147,6 +147,12 @@ export type ToolDescriptor = {
     consequentialHint: boolean;
     debugging: boolean;
   };
+  /**
+   * `true` when the browser gave no annotations and may have dropped the page's. Then `false` flags say nothing: a
+   * dangerous tool looks like any other, so ask the user before running it. Chrome 162 and newer do this to every
+   * tool registered with `document.modelContext`.
+   */
+  annotationsUnknown?: true;
   /** Origin of the document that registered the tool. */
   origin: string;
   /** `true` when the tool was registered by this frame. */
