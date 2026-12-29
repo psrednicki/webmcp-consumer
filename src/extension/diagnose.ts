@@ -37,12 +37,14 @@ function probe(keyName: string): ProbeResult {
 }
 
 /**
- * Runs in the page's MAIN world: does the page itself have the native API? A page polyfill does not count: its
+ * Runs in the page's MAIN world: does the page itself have a native API, old or new? A page polyfill does not count: its
  * functions are not native code. Self-contained, like {@link probe}.
  */
 function pageHasWebMCP(): boolean {
-  const getTools = (document as { modelContext?: { getTools?: unknown } }).modelContext?.getTools;
-  return typeof getTools === 'function' && Function.prototype.toString.call(getTools).includes('[native code]');
+  const { ToolSource } = globalThis as { ToolSource?: unknown };
+  return [(document as { modelContext?: { getTools?: unknown } }).modelContext?.getTools, ToolSource].some(
+    (fn) => typeof fn === 'function' && Function.prototype.toString.call(fn).includes('[native code]'),
+  );
 }
 
 function chromeMajor(): number {
