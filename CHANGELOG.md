@@ -1,5 +1,27 @@
 # webmcp-consumer
 
+## 0.5.0
+
+### Minor Changes
+
+- 329a0d1: Add `checkInput()` to `/validate`. Unlike `validateInput()`, it tells input that matches from input that could not be
+  checked, because the tool has no `inputSchema` or the page's schema is broken. `validateInput()` is unchanged.
+- e76e18d: Support the WebMCP changes of Chrome 162, which drops the annotations of tools registered with `document.modelContext`.
+  Such tools now have `annotationsUnknown: true`, and `needsConfirmation()` always asks about them, even when your `allow`
+  accepts the tool. Check the new field if you read `consequentialHint` yourself. The library also reads the new annotations
+  of tools registered with `window.toolManager`, and reports their failures as `tool-failed`.
+- f74a004: Support the new WebMCP API of Chrome 162 (`window.toolManager`, `ToolSource`). The library uses it when a page has no
+  `document.modelContext`; your code stays the same. With the new API alone, Chrome lists no form tools and no tools in
+  iframes inside shadow roots, and `onActivity` never fires, so it is now deprecated. `NativeTool` has an optional
+  `execute()`. Tools registered without `naturalLanguageProperties` are not listed.
+
+### Patch Changes
+
+- e95bed5: `truncate()` no longer hides that a tool failed. When it cuts a result with `isError: true`, the text now starts with
+  `The tool reported an error.` Results that fit are unchanged.
+- c819b01: Document how to pass only the text of an MCP-style result to a model, and when that loses data.
+- 2f9a94e: Document how to prefix tool names, e.g. to offer the tools of several tabs in one model request.
+
 ## 0.4.0
 
 ### Minor Changes
