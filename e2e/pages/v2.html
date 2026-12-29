@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>WebMCP v2 (window.toolManager)</title>
+  </head>
+  <body>
+    <script>
+      // Provider page for spike S15. `?tools=a,b` registers tools, `&expose=<origin>` exposes them to another origin.
+      const params = new URLSearchParams(location.search);
+      const controllers = new Map();
+      const log = [];
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const schema = { type: 'object', properties: {} };
+      const expose = params.getAll('expose');
+
+      async function register(name, execute = (input) => ({ echo: input, url: location.href }), nlp = {}) {
+        const controller = new AbortController();
+        controllers.set(name, controller);
+        await window.toolManager.registerTool({
+          name,
+          execute,
+          signal: controller.signal,
+          exposedToOrigins: expose,
+          ...(nlp && {
+            naturalLanguageProperties: { description: `${name} tool`, inputSchema: schema, outputSchema: schema, ...nlp },
+          }),
+        });
+      }
+      const unregister = (name) => controllers.get(name)?.abort();
+      const names = (params.get('tools') ?? '').split(',').filter(Boolean);
+      window.v2 = { register, unregister, sleep, log, ready: false };
+      Promise.all(names.map((name) => register(name))).then(() => {
+        window.v2.ready = true;
+      });
+    </script>
+  </body>
+</html>
