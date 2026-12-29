@@ -271,6 +271,8 @@ sentence for `navigated` and `error`.
 - `instruction` is constant per mode, so it can sit in the system prompt without breaking a prompt cache. It is
   separate from `text` because models are taught to distrust instructions inside tool results
   ([Anthropic, prompt injections](https://platform.claude.com/docs/en/test-and-evaluate/strengthen-guardrails/mitigate-jailbreaks)).
+- There is no option for only the text of an MCP-style result (#40), just a README recipe. `content` is often a summary
+  of `structuredContent`, so whether the text is enough depends on the tool, which the client knows and we do not.
 
 ## `/validate` — input against `inputSchema` (since 0.2.0)
 
