@@ -2,6 +2,7 @@
 // Exposes `window.spike` so tests can drive registrations and read the page log from the main world.
 
 const mc = document.modelContext;
+const manager = window.toolManager;
 const controllers = new Map();
 const log = [];
 
@@ -19,6 +20,18 @@ const sleep = (ms, signal) =>
     });
   });
 
+/** The same tool for `window.toolManager`, used when `document.modelContext` is missing. It requires both schemas. */
+function toManagerTool({ name, execute, annotations: old, ...about }, { exposedTo, signal }) {
+  const annotations = old && {
+    effectHint: old.consequentialHint ? 'consequential' : old.readOnlyHint ? 'none' : 'unknown',
+    outputTrustHint: old.untrustedContentHint ? 'untrusted' : 'unknown',
+    audienceHint: old.debugging ? 'developer' : 'unknown',
+  };
+  const schemas = { inputSchema: { type: 'object' }, outputSchema: {} };
+  const naturalLanguageProperties = { ...schemas, ...about, ...(annotations && { annotations }) };
+  return { name, execute, signal, naturalLanguageProperties, ...(exposedTo && { exposedToOrigins: exposedTo }) };
+}
+
 /**
  * Registers a tool and keeps its AbortController so it can be unregistered.
  * @param {WebMCP.ModelContextTool} def
@@ -28,7 +41,9 @@ export async function register(def, options = {}) {
   const controller = new AbortController();
   controllers.set(def.name, controller);
   try {
-    await mc.registerTool(def, { ...options, signal: controller.signal });
+    const all = { ...options, signal: controller.signal };
+    if (mc || !manager) await mc.registerTool(def, all);
+    else await manager.registerTool(toManagerTool(def, all));
     record('registered', def.name);
   } catch (error) {
     record('register-failed', { name: def.name, error: `${error?.name}: ${error?.message}` });

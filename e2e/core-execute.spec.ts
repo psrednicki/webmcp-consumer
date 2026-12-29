@@ -36,7 +36,7 @@ test('returns parsed data and the raw string', async ({ page, cft }) => {
   expect(out.bare).toEqual({ status: 'success', data: 'ok', raw: 'ok' });
 });
 
-test('maps errors to issue codes', async ({ page }, testInfo) => {
+test('maps errors to issue codes', async ({ page, cft }, testInfo) => {
   const out = await page.evaluate(async () => {
     const run = (name: string, input?: unknown) => window.webmcp.execute(name, input as never).result;
     return {
@@ -48,7 +48,8 @@ test('maps errors to issue codes', async ({ page }, testInfo) => {
       staleId: await run('0:echo:99'),
     };
   });
-  const failedCause = testInfo.project.name === 'cft-157' ? 'UnknownError' : 'OperationError';
+  const oldCause = testInfo.project.name === 'cft-157' ? 'UnknownError' : 'OperationError';
+  const failedCause = cft.newApi ? 'ToolExecutionError' : oldCause;
   expect(out.throws).toMatchObject({
     status: 'error',
     error: { code: 'tool-failed', retriable: false, cause: { name: failedCause } },
@@ -90,7 +91,8 @@ test('cancels with call.cancel() and with a caller signal', async ({ page }) => 
   expect(out.aborts).toBe(2);
 });
 
-test('reports onActivity for tools of this document', async ({ page }) => {
+test('reports onActivity for tools of this document', async ({ page, cft }) => {
+  test.skip(cft.newApi === true, 'The new API has no activity events (P52)');
   const out = await page.evaluate(async () => {
     const events: unknown[] = [];
     window.webmcp.onActivity((e) => events.push(e));
@@ -142,7 +144,8 @@ test("reports navigated when the tool's iframe navigates (157: tool-failed, P33)
   }
 });
 
-test('reports invalid-input when a form refuses a value (157: tool-failed, P33)', async ({ page }, testInfo) => {
+test('reports invalid-input when a form refuses a value (157: tool-failed, P33)', async ({ page, cft }, testInfo) => {
+  test.skip(cft.newApi === true, 'The new API alone lists no form tools');
   await page.goto(`${ORIGIN}/declarative-fields.html`);
   await pageReady(page);
   await injectLibrary(page);
@@ -174,7 +177,8 @@ test('reports invalid-input when a form refuses a value (157: tool-failed, P33)'
   expect(out.afterAccepted).toEqual({ values, submits: 1 });
 });
 
-test('declarative tools: respondWith result, and navigated when the submit navigates', async ({ page }) => {
+test('declarative tools: respondWith result, and navigated when the submit navigates', async ({ page, cft }) => {
+  test.skip(cft.newApi === true, 'The new API alone lists no form tools');
   await page.goto(`${ORIGIN}/landing.html`);
   await page.evaluate(async () => {
     const iframe = document.createElement('iframe');
