@@ -246,6 +246,9 @@ With only the new one on, there is no `document.modelContext` and the library us
 - **M2 — add-ons:** `/rpc` (with `no-receiver` / `channel-timeout` / `channel-closed`; `exposeWebMCP` joins the IIFE), `/extension` (`diagnoseTab`, `explainChromeError`); deferred repo tooling (P19).
 - **M3 — examples and 0.1.0:** minimal extension in `examples/` (vanilla, no UI framework), README with integration recipes, npm release.
 - **M4 — 0.2.0:** `/validate` (P18, done). `/utils` is done and ships in 0.1.0 (P35).
+- **0.3.0:** tool IDs scoped to one consumer, `onStateChange()`, `error.execution` (done).
+- **0.4.0:** no global types; `webmcp-types` is no longer a dependency (done).
+- **0.5.0:** the new WebMCP API of Chrome 162 (P48–P53), `annotationsUnknown`, `checkInput()` (done).
 - **Later:** MCP-B polyfill (MAIN-world bridge), cross-origin `fromOrigins` in examples, a CJS build if users ask for it.
 
 ## Risks

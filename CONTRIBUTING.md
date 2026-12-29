@@ -32,7 +32,7 @@ commit message.
 | `pnpm lint` / `pnpm format` | Biome check / fix |
 | `pnpm check:unused` | unused files, exports and dependencies (knip, `knip.json`) |
 | `pnpm api:check` / `pnpm api:update` | compares the public API in `dist/` with the reports in `etc/*.api.md` / updates them (run `pnpm build` first) |
-| `pnpm docs:api` | API reference from TSDoc into `site/` (TypeDoc; not committed, not deployed) |
+| `pnpm docs:api` | API reference from TSDoc into `site/` (TypeDoc; not committed). CI publishes it from `master` |
 | `pnpm check:pkg` | `attw` (ESM only) and `publint` on the packed package |
 | `pnpm size` | size budgets in `.size-limit.json`, minified and gzipped (run `pnpm build` first) |
 
@@ -52,8 +52,10 @@ pnpm pack
 Then install the tarball in your project:
 
 ```sh
-npm install /path/to/webmcp-consumer/webmcp-consumer-0.0.0.tgz
+npm install /path/to/webmcp-consumer/webmcp-consumer-<version>.tgz
 ```
+
+`pnpm pack` prints the exact file name.
 
 After a change, build, pack and install again. If your package manager keeps the old copy (same version number),
 remove the package first. To try the library without a project of your own, use
@@ -95,7 +97,7 @@ While the package is on `0.x`, breaking changes are minor bumps. Releases are cu
 
 ## Public API reports
 
-`etc/` holds one API Extractor report per subpath (`core`, `rpc`, `utils`, `extension`). CI fails when the built types
+`etc/` holds one API Extractor report per subpath (`core`, `rpc`, `utils`, `validate`, `extension`). CI fails when the built types
 no longer match them. If you change the public API on purpose, run `pnpm build` and `pnpm api:update` and commit the
 changed report, so the API change is visible in the PR.
 

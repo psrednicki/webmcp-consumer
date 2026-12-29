@@ -368,7 +368,7 @@ async function ask(question) {
 
   for (let round = 0; round < 20; round++) {
     const response = await anthropic.messages.create({
-      model: 'claude-opus-5-5',
+      model: 'claude-opus-5-6',
       max_tokens: 16_000,
       system: instruction,
       tools: definitions,
@@ -551,6 +551,7 @@ page). Over `/rpc`, the port closes too.
 | [docs/06-errors-and-diagnostics.md](https://github.com/psrednicki/webmcp-consumer/blob/master/docs/06-errors-and-diagnostics.md) | Issue catalog with hints, `diagnoseTab`, `explainChromeError` |
 | [docs/07-types.md](https://github.com/psrednicki/webmcp-consumer/blob/master/docs/07-types.md) | Public types and how they relate to `webmcp-types` |
 | [docs/08-implementation-plan.md](https://github.com/psrednicki/webmcp-consumer/blob/master/docs/08-implementation-plan.md) | Implementation plan |
+| [docs/09-tool-source-plan.md](https://github.com/psrednicki/webmcp-consumer/blob/master/docs/09-tool-source-plan.md) | The new API of Chrome 162 (`ToolSource`): test results and design |
 
 ## Contributing
 
