@@ -22,7 +22,7 @@ import {
   toToolDefinitions,
   truncate,
 } from 'webmcp-consumer/utils';
-import { validateInput } from 'webmcp-consumer/validate';
+import { checkInput, type InputCheck, validateInput } from 'webmcp-consumer/validate';
 
 const options: CreateWebMCPOptions = { scope: 'local', fromOrigins: ['https://widget.example'], debounceMs: 50 };
 
@@ -83,6 +83,8 @@ export function validate(tool: ToolDescriptor): string | undefined {
   // @ts-expect-error primitives are not tool input
   validateInput(tool, 'text');
   const issue: WebMCPIssue | null = validateInput(tool, { query: 'shoes' });
+  const check: InputCheck = checkInput(tool, { query: 'shoes' });
+  if (check.status === 'unchecked' && check.reason === 'broken-schema') return check.cause.message;
   return issue?.message;
 }
 

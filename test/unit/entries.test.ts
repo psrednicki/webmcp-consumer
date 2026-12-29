@@ -23,7 +23,8 @@ describe('package entries', () => {
     expect(Object.keys(utils).sort()).toEqual(['needsConfirmation', 'spotlight', 'toToolDefinitions', 'truncate']);
   });
 
-  it('/validate exports validateInput', async () => {
-    expect(Object.keys(await import('../../src/validate/index'))).toEqual(['validateInput']);
+  it('/validate exports checkInput and validateInput', async () => {
+    const validate = await import('../../src/validate/index');
+    expect(Object.keys(validate).sort()).toEqual(['checkInput', 'validateInput']);
   });
 });

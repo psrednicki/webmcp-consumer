@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import docs06 from '../../docs/06-errors-and-diagnostics.md?raw';
 import { ISSUES_DOCS } from '../../src/core/issues';
 import type { JsonObject, ToolDescriptor } from '../../src/index';
-import { validateInput } from '../../src/validate/index';
+import { checkInput, validateInput } from '../../src/validate/index';
 import { VALIDATE_ISSUES } from '../../src/validate/issues';
 
 function deepFreeze<T>(value: T): T {
@@ -42,6 +42,52 @@ function problems(target: ToolDescriptor, input?: unknown): string[] {
   const [, ...lines] = validateInput(target, input as JsonObject)?.message.split('\n') ?? [];
   return lines;
 }
+
+describe('checkInput', () => {
+  it('valid: the input matches', () => {
+    expect(checkInput(SEARCH, { query: 'shoes' })).toEqual({ status: 'valid' });
+  });
+
+  it('invalid: carries the issue of validateInput', () => {
+    for (const input of [{ query: 1 }, {}, 'text']) {
+      const issue = validateInput(SEARCH, input as JsonObject);
+      expect(issue).not.toBeNull();
+      expect(checkInput(SEARCH, input as JsonObject)).toEqual({ status: 'invalid', issue });
+    }
+  });
+
+  it('unchecked: the tool has no schema', () => {
+    expect(checkInput(tool(), { anything: true })).toEqual({ status: 'unchecked', reason: 'no-schema' });
+    expect(checkInput(tool(), 'text' as unknown as JsonObject).status).toBe('invalid');
+  });
+
+  it.each<[string, JsonObject, string]>([
+    ['an unresolved $ref', { $ref: '#/$defs/missing' }, '#/$defs/missing'],
+    ['an endless $ref', { $ref: '#' }, ''],
+    ['an invalid pattern', { properties: { x: { pattern: '([' } } }, '(['],
+  ])('unchecked: the schema has %s', (_name, schema, text) => {
+    const check = checkInput(tool(schema), { x: 'a' });
+    expect(check).toEqual({
+      status: 'unchecked',
+      reason: 'broken-schema',
+      cause: { name: expect.any(String), message: expect.stringContaining(text) },
+    });
+    expect(JSON.parse(JSON.stringify(check))).toEqual(check);
+  });
+
+  it('depends on whether the input reaches the broken part', () => {
+    const broken = tool({ required: ['id'], properties: { x: { $ref: '#/$defs/missing' } } });
+    expect(checkInput(broken, {}).status).toBe('invalid');
+    expect(checkInput(broken, { x: 1 }).status).toBe('unchecked');
+    expect(checkInput(broken, { id: 'a' }).status).toBe('valid');
+  });
+
+  it('keeps the cause short', () => {
+    const check = checkInput(tool({ $ref: `#/${'x'.repeat(5_000)}` }), {});
+    expect(check).toMatchObject({ reason: 'broken-schema' });
+    if ('cause' in check) expect(check.cause.message.length).toBeLessThanOrEqual(301);
+  });
+});
 
 describe('validateInput', () => {
   it('returns null for input that matches', () => {

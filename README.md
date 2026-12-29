@@ -427,7 +427,11 @@ if (issue) return issue.message;
 - It returns an `invalid-input` issue, or `null` when the input matches.
 - It also returns `null` when there is nothing to check against: the tool has no `inputSchema`, or the page's schema is
   broken. The page can still refuse the input.
-- The message can quote the page's schema, so treat it as untrusted text.
+- `checkInput(tool, input)` tells these cases apart. It returns `{ status }`: `valid`, `invalid` with the `issue`, or
+  `unchecked` with a `reason`: `no-schema` or `broken-schema` (with the validator's error as `cause`). An unchecked
+  input is not a wrong one: let the call through, and log it or ask the user if you need to.
+- A broken part of a schema matters only when the input reaches it. Problems in the other parts are then not reported.
+- The message and the `cause` can quote the page's schema, so treat them as untrusted text.
 - Validation runs synchronously. Repeated references under `allOf` can multiply work even in small schemas.
   Slow patterns and large inputs can also block the caller. For untrusted pages, use a
   [disposable worker](https://github.com/psrednicki/webmcp-consumer/blob/master/docs/04-architecture.md#isolating-validation).

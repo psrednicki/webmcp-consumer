@@ -5,4 +5,5 @@
  *
  * @packageDocumentation
  */
-export { validateInput } from './validate';
+export type { InputCheck } from './types';
+export { checkInput, validateInput } from './validate';
