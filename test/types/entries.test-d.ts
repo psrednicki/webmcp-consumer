@@ -128,7 +128,8 @@ describe('WebMCPConsumer', () => {
   test('NativeTool and the official WebMCP.Tool are assignable to each other', () => {
     expectTypeOf<NativeTool>().toExtend<WebMCP.Tool>();
     expectTypeOf<WebMCP.Tool>().toExtend<NativeTool>();
-    expectTypeOf<keyof NativeTool>().toEqualTypeOf<keyof WebMCP.Tool>();
+    // `webmcp-types` does not have the new API's `execute()` yet.
+    expectTypeOf<Exclude<keyof NativeTool, 'execute'>>().toEqualTypeOf<keyof WebMCP.Tool>();
     expectTypeOf<keyof NonNullable<NativeTool['annotations']>>().toEqualTypeOf<keyof WebMCP.ToolAnnotations>();
   });
 

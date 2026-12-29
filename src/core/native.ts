@@ -3,6 +3,7 @@
  */
 import type { WebMCP } from 'webmcp-types';
 import { getModelContext } from './compat';
+import { getToolSource, toolSourceApi } from './tool-source';
 import type { ActivityEvent } from './types';
 
 /** What the consumer needs from the browser. */
@@ -11,7 +12,7 @@ export type NativeApi = {
   list(): Promise<readonly WebMCP.Tool[]>;
   /** Runs a tool. Resolves to the result as text, or to `null` when a form's submit navigated. */
   run(tool: WebMCP.Tool, input: object | undefined, signal: AbortSignal): Promise<string | null>;
-  /** Starts listening. Returns a function that stops it. */
+  /** Starts listening. Returns a function that stops it. Only `document.modelContext` reports activity. */
   listen(onChange: () => void, onActivity: (event: ActivityEvent) => void): () => void;
 };
 
@@ -38,8 +39,13 @@ function modelContextApi(modelContext: WebMCP.ModelContext, fromOrigins: readonl
   };
 }
 
-/** The API of this document, if any. */
-export function createNativeApi(fromOrigins: readonly string[]): NativeApi | undefined {
+/**
+ * The API of this document, if any. With both, `document.modelContext` wins: it also lists the tools of the new API,
+ * and only it sees frames in shadow roots, forms that navigate and activity (P49).
+ */
+export function createNativeApi(scope: 'all' | 'local', fromOrigins: readonly string[]): NativeApi | undefined {
   const modelContext = getModelContext();
-  return modelContext && modelContextApi(modelContext, fromOrigins);
+  if (modelContext) return modelContextApi(modelContext, fromOrigins);
+  const ToolSource = getToolSource();
+  return ToolSource && toolSourceApi(ToolSource, scope, fromOrigins);
 }

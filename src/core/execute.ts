@@ -4,7 +4,7 @@
  * `AbortError` is a navigation of the tool's document (P31).
  */
 import type { WebMCP } from 'webmcp-types';
-import { parseResult } from './compat';
+import { parseResult, toolFrame } from './compat';
 import { errorResult, issueResult, mapExecuteError, toCause } from './issues';
 import type { NativeApi } from './native';
 import type { ToolRegistry } from './tools';
@@ -148,10 +148,13 @@ export function executeTool<T>(
       } catch (error) {
         // Our own timeout and cancel settle the call before aborting the signal.
         if (done || error === cancelReason || error === timeoutReason) return;
-        if (attempt === 0 && toCause(error).name === 'NotFoundError') {
+        const { name } = toCause(error);
+        // The tool's document is gone for good, unlike one in the bfcache.
+        const gone = name === 'InvalidStateError' && toolFrame(target.native) === null;
+        if (attempt === 0 && (name === 'NotFoundError' || gone)) {
           // A re-registration may have raced the call. The tool did not run, so retry once if the
           // definition is unchanged (same id after a fresh read).
-          dispatched = false; // Native NotFoundError rules out invocation.
+          dispatched = false; // Both rule out invocation.
           await ctx.refresh();
           if (done) return;
           const again = ctx.registry.byId(target.descriptor.id);

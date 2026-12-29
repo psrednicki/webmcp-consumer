@@ -101,7 +101,7 @@ function createInstance(options: CreateWebMCPOptions, onDestroy: () => void, blo
     : optionProblem
       ? { supported: false, issue: createIssue('invalid-option', { message: optionProblem }) }
       : detectSupport();
-  const api = support.supported ? createNativeApi(fromOrigins) : undefined;
+  const api = support.supported ? createNativeApi(scope, fromOrigins) : undefined;
   const self = typeof window === 'undefined' ? globalThis : window;
   const registry = new ToolRegistry(self, scope === 'local' ? 'local' : 'all');
 

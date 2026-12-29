@@ -4,7 +4,7 @@
 import type { ConsumerBase } from './types';
 
 /**
- * A native `Tool` of `document.modelContext`, as {@link WebMCPConsumer.getNativeTool} returns it. It has the shape of
+ * A native `Tool` of the browser, as {@link WebMCPConsumer.getNativeTool} returns it. It has the shape of
  * `WebMCP.Tool` from `webmcp-types`, and each is assignable to the other. Chrome 157 omits absent fields instead of
  * setting them to `null`.
  *
@@ -12,7 +12,8 @@ import type { ConsumerBase } from './types';
  * ```ts
  * // `document.modelContext` is typed by `webmcp-types`, if your project loads it.
  * const native: NativeTool | undefined = webmcp.getNativeTool(id);
- * if (native) await document.modelContext?.executeTool(native, { query: 'shoes' });
+ * if (native?.execute) await native.execute({ query: 'shoes' });
+ * else if (native) await document.modelContext?.executeTool(native, { query: 'shoes' });
  * ```
  */
 export type NativeTool = {
@@ -33,6 +34,8 @@ export type NativeTool = {
     consequentialHint?: boolean;
     debugging?: boolean;
   } | null;
+  /** Runs the tool. Only with the new API of Chrome 162+ (`ToolSource`). */
+  execute?(input?: object, options?: { signal?: AbortSignal }): Promise<unknown>;
 };
 
 /**

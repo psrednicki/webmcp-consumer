@@ -15,6 +15,7 @@ interface ConsumerBase {
     destroy(): void;
     execute<T = unknown>(idOrName: string, input?: JsonObject | JsonValue[], options?: ExecuteOptions): ToolCall<T>;
     readonly issues: WebMCPIssue[];
+    // @deprecated
     onActivity(listener: (event: ActivityEvent) => void): () => void;
     onIssue(listener: (issue: WebMCPIssue) => void): () => void;
     onStateChange(listener: () => void): () => void;
@@ -73,6 +74,9 @@ export type NativeTool = {
         consequentialHint?: boolean;
         debugging?: boolean;
     } | null;
+    execute?(input?: object, options?: {
+        signal?: AbortSignal;
+    }): Promise<unknown>;
 };
 
 // @public

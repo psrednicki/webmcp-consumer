@@ -61,7 +61,7 @@ export const CORE_ISSUES: Readonly<Record<CoreIssueCode, IssueSpec>> = {
     message: 'Only `navigator.modelContext` is available.',
     hint:
       'Found `navigator.modelContext`: an old Chrome API or a page polyfill (e.g. MCP-B in the main world). ' +
-      'This library uses only the native `document.modelContext` (Chrome ≥ 157).',
+      'This library uses only the native `document.modelContext` (Chrome ≥ 157) or `ToolSource` (Chrome ≥ 162).',
   },
   'browser-unsupported': {
     severity: 'error',
@@ -72,7 +72,8 @@ export const CORE_ISSUES: Readonly<Record<CoreIssueCode, IssueSpec>> = {
     severity: 'error',
     message: 'WebMCP is not enabled in this browser or on this page.',
     hint:
-      'Enable `chrome://flags/#enable-webmcp-testing` (command line: `--enable-features=WebMCP`), ' +
+      'Enable `chrome://flags/#enable-webmcp-testing` (command line: `--enable-features=WebMCP`, ' +
+      'or `WebMCPv2` for the new API of Chrome ≥ 162), ' +
       'or the page needs an origin-trial token. With a token, run content scripts at `document_end` or later.',
   },
   'permissions-policy': {
@@ -93,7 +94,9 @@ export const CORE_ISSUES: Readonly<Record<CoreIssueCode, IssueSpec>> = {
   'cross-origin-hidden': {
     severity: 'info',
     message: 'The page has cross-origin iframes, and `fromOrigins` is empty.',
-    hint: 'Cross-origin tools need `fromOrigins`, `exposedTo` on the page and `allow="tools"`.',
+    hint:
+      'Cross-origin tools need `fromOrigins` here and `exposedTo` on the page (`exposedToOrigins` with ' +
+      '`window.toolManager`). Before Chrome 162 the iframe also needs `allow="tools"`.',
   },
   'multiple-instances': {
     severity: 'warning',
@@ -232,7 +235,7 @@ export function mapGetToolsError(error: unknown): WebMCPIssue {
   if (name === 'NotAllowedError') return createIssue('permissions-policy', { cause: error });
   if (name === 'SecurityError') {
     return createIssue('invalid-option', {
-      message: '`getTools()` rejected an origin in `fromOrigins`.',
+      message: 'The browser rejected an origin in `fromOrigins`.',
       cause: error,
     });
   }

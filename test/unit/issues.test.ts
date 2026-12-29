@@ -59,14 +59,15 @@ const EXPECTED_HINTS: Record<CoreIssueCode, string> = {
   'wrong-context': 'WebMCP only works in a page context. Run the library in a content script or use `/rpc`.',
   'insecure-context': 'WebMCP requires HTTPS or localhost.',
   'legacy-api':
-    'Found `navigator.modelContext`: an old Chrome API or a page polyfill (e.g. MCP-B in the main world). This library uses only the native `document.modelContext` (Chrome ≥ 157).',
+    'Found `navigator.modelContext`: an old Chrome API or a page polyfill (e.g. MCP-B in the main world). This library uses only the native `document.modelContext` (Chrome ≥ 157) or `ToolSource` (Chrome ≥ 162).',
   'browser-unsupported': 'Chrome ≥ 157 is required.',
   'api-disabled':
-    'Enable `chrome://flags/#enable-webmcp-testing` (command line: `--enable-features=WebMCP`), or the page needs an origin-trial token. With a token, run content scripts at `document_end` or later.',
+    'Enable `chrome://flags/#enable-webmcp-testing` (command line: `--enable-features=WebMCP`, or `WebMCPv2` for the new API of Chrome ≥ 162), or the page needs an origin-trial token. With a token, run content scripts at `document_end` or later.',
   'permissions-policy': 'The page or frame blocks WebMCP (`Permissions-Policy: tools`). Iframes need `allow="tools"`.',
   'invalid-option': 'Check the `createWebMCP()` options: `fromOrigins` must list https (or localhost) origins.',
   'no-tools': 'The page exposes no tools, or is still registering them.',
-  'cross-origin-hidden': 'Cross-origin tools need `fromOrigins`, `exposedTo` on the page and `allow="tools"`.',
+  'cross-origin-hidden':
+    'Cross-origin tools need `fromOrigins` here and `exposedTo` on the page (`exposedToOrigins` with `window.toolManager`). Before Chrome 162 the iframe also needs `allow="tools"`.',
   'multiple-instances':
     'The library was injected more than once. Reusing the existing instance; options of the second call were ignored:',
   'not-found': 'Refresh the list. The tool changed or belongs to another instance.',

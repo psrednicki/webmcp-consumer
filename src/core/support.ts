@@ -4,6 +4,7 @@
  */
 import { brandMajor, getModelContext } from './compat';
 import { createIssue } from './issues';
+import { getToolSource } from './tool-source';
 import type { Support } from './types';
 
 /** Minimum supported Chrome major version. */
@@ -25,6 +26,7 @@ export function detectSupport(): Support {
     const message = `The WebMCP API of Chrome ${major} is too old for this library.`;
     return { supported: false, issue: createIssue('browser-unsupported', { message }) };
   }
+  if (getToolSource()) return { supported: true };
   if ((globalThis.navigator as { modelContext?: unknown } | undefined)?.modelContext != null) {
     return { supported: false, issue: createIssue('legacy-api') };
   }
