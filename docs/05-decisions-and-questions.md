@@ -64,6 +64,7 @@
 |---|---|
 | P40 | `validateInput(tool, input)` returns **one `invalid-input` issue or `null`**. Its message lists the problems with their paths; there is no separate type for them |
 | P41 | A **broken page schema lets the input through** (`null`), like a missing one. There is no issue code for it |
+| P46 | A second function, **`checkInput(tool, input)`**, returns `valid`, `invalid` or **`unchecked`** with a reason (#38, 2026-12-29). `validateInput()` keeps its behaviour (P40, P41). Problems in the working parts of a broken schema are not reported: that gives false errors in general |
 
 ## Owner decisions — reported issues (2026-12-28)
 

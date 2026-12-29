@@ -83,7 +83,7 @@ Checked 2026-12-11 (read `index.d.ts` from the tarball; 0.2.1 is still the lates
   `ToolCall`, `ToolResult`, `ActivityEvent`, `Support`, `WebMCPIssue`, `IssueCode`, `IssueSeverity`, `JsonValue`,
   `JsonObject`; `/rpc`: `Channel`, `RemoteWebMCPConsumer`, `RemoteWebMCPOptions`, `RpcMessage`; `/extension`: `DiagnoseReport`; `/utils`: `ToolDefinitionFormat`,
   `ToolDefinitions`, `ToolDefinitionByFormat`, `JsonSchemaToolDefinition`, `AnthropicToolDefinition`, `OpenAIToolDefinition`,
-  `McpToolDefinition`, `ToolInputSchema`, `ConfirmationPolicy`, `SpotlightOptions`, `SpotlightedResult`.
+  `McpToolDefinition`, `ToolInputSchema`, `ConfirmationPolicy`, `SpotlightOptions`, `SpotlightedResult`; `/validate`: `InputCheck`.
   Each one has TSDoc with an `@example` and a type test.
 - The `/utils` definition types are our own plain-data types, not imports from a model SDK. A type test checks that they
   are assignable to copies of the official SDK shapes, so clients pass them on without a cast.

@@ -275,9 +275,10 @@ sentence for `navigated` and `error`.
 ## `/validate` — input against `inputSchema` (since 0.2.0)
 
 ```ts
-import { validateInput } from 'webmcp-consumer/validate';
+import { checkInput, validateInput } from 'webmcp-consumer/validate';
 
 const issue = validateInput(tool, input);   // WebMCPIssue | null
+const check = checkInput(tool, input);      // InputCheck: valid | invalid + issue | unchecked + reason
 ```
 The browser does not do this check (S13). Optional peer dependency: `@cfworker/json-schema`, an interpreting validator
 without `eval` or `new Function` (D6). The core never imports `/validate` (a Biome rule), and it is not in the IIFE.
@@ -286,6 +287,10 @@ without `eval` or `new Function` (D6). The core never imports `/validate` (a Bio
   is capped at 10 problems of 300 characters: it usually goes back to a model, and an `enum` can be huge.
 - `null` also means "nothing to check against": no `inputSchema`, or a schema the validator cannot process (an unresolved
   or endless `$ref`, an invalid `pattern`). That is the page's mistake, not the input's (P41).
+- `checkInput()` shows that case as `unchecked`, with the reason `no-schema` or `broken-schema` and the validator's error
+  as a short `cause` (P46). `validateInput()` is the same check without that information.
+- Nothing is reported from the working parts of a broken schema. Replacing the broken part with `true` rejects right
+  input when it sits under `not`, `oneOf`, `if` or next to `unevaluatedProperties: false`.
 - A malformed schema that the validator can still read, e.g. `type: 'strin'`, counts as a schema: it rejects the input.
 - The check runs on the JSON the tool would get: `undefined` values are dropped, a `Date` becomes a string, and a missing
   input is `{}`. Primitives and values that are not JSON give `invalid-input`, also without a schema.
@@ -314,7 +319,7 @@ self.onmessage = ({ data }) => {
 
 ```js
 // In the extension page. Adjust the URL for your bundler.
-async function checkInput(tool, input, timeoutMs = 2000) {
+async function validateInWorker(tool, input, timeoutMs = 2000) {
   const worker = new Worker(new URL('./validation-worker.js', import.meta.url), { type: 'module' });
   let timer;
   try {
@@ -332,7 +337,8 @@ async function checkInput(tool, input, timeoutMs = 2000) {
 }
 ```
 
-Treat rejection as an incomplete check. Even a resolved `null` can mean a missing or unusable schema.
+Treat rejection as an incomplete check. Even a resolved `null` can mean a missing or unusable schema;
+post the result of `checkInput()` instead to see that.
 Do not use it as authorization. The application decides whether to proceed.
 Run `node scripts/validation-cost.ts` after building to measure repeated references in a disposable Node worker.
 The parent stops the experiment after 500 ms per fixture or at depth 24.

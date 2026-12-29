@@ -5,6 +5,27 @@
 ```ts
 
 // @public
+export function checkInput(tool: ToolDescriptor, input?: JsonObject | JsonValue[]): InputCheck;
+
+// @public
+export type InputCheck = {
+    status: "valid";
+} | {
+    status: "invalid";
+    issue: WebMCPIssue;
+} | {
+    status: "unchecked";
+    reason: "no-schema";
+} | {
+    status: "unchecked";
+    reason: "broken-schema";
+    cause: {
+        name: string;
+        message: string;
+    };
+};
+
+// @public
 export function validateInput(tool: ToolDescriptor, input?: JsonObject | JsonValue[]): WebMCPIssue | null;
 
 ```

@@ -1,6 +1,8 @@
 import { type OutputUnit, type SchemaDraft, Validator } from '@cfworker/json-schema';
+import { toCause } from '../core/issues';
 import type { JsonObject, JsonValue, ToolDescriptor, WebMCPIssue } from '../core/types';
 import { createValidateIssue, VALIDATE_ISSUES } from './issues';
+import type { InputCheck } from './types';
 
 const MAX_PROBLEMS = 10;
 const MAX_PROBLEM_LENGTH = 300;
@@ -56,6 +58,48 @@ function serialize(input: unknown): { value: JsonValue } | { problem: string } {
   }
 }
 
+/** The validator's error as plain JSON. Its message can list every reference of the page's schema, so it is cut. */
+function shortCause(error: unknown): { name: string; message: string } {
+  const { name, message } = toCause(error);
+  return { name, message: message.length > MAX_PROBLEM_LENGTH ? `${message.slice(0, MAX_PROBLEM_LENGTH)}…` : message };
+}
+
+/**
+ * Checks input against the tool's `inputSchema`, like {@link validateInput}, and also says when it could not check:
+ * the tool has no `inputSchema`, or the validator cannot process the page's schema (e.g. a `$ref` that leads nowhere,
+ * or a `pattern` that is not a valid regular expression).
+ *
+ * `unchecked` is not a fault of the input. Usually you let the call through, and may want to log it or ask the user.
+ * `valid` means that no problem was found: a broken part of the schema that this input does not reach goes unnoticed.
+ *
+ * @example
+ * ```ts
+ * const check = checkInput(tool, input);
+ * if (check.status === 'invalid') return check.issue.message; // the model can correct its call
+ * if (check.status === 'unchecked') console.warn(`Input of ${tool.name} not checked: ${check.reason}`);
+ * const result = await webmcp.execute(tool.id, input).result;
+ * ```
+ */
+export function checkInput(tool: ToolDescriptor, input?: JsonObject | JsonValue[]): InputCheck {
+  const serialized = serialize(input);
+  if ('problem' in serialized) {
+    return { status: 'invalid', issue: createValidateIssue('invalid-input', serialized.problem) };
+  }
+  if (!tool.inputSchema) return { status: 'unchecked', reason: 'no-schema' };
+  let errors: OutputUnit[];
+  try {
+    // A copy: the validator adds properties to the schema, and descriptors are frozen.
+    const schema = structuredClone(tool.inputSchema);
+    errors = new Validator(schema, draftOf(schema), false).validate(serialized.value).errors;
+  } catch (error) {
+    // The page's schema is broken, which says nothing about the input.
+    return { status: 'unchecked', reason: 'broken-schema', cause: shortCause(error) };
+  }
+  if (errors.length === 0) return { status: 'valid' };
+  const message = `${VALIDATE_ISSUES['invalid-input'].message}\n${describe(errors)}`;
+  return { status: 'invalid', issue: createValidateIssue('invalid-input', message) };
+}
+
 /**
  * Checks input against the tool's `inputSchema`. Returns an `invalid-input` issue, or `null` when the input matches.
  * The browser does not do this check, so a tool may otherwise run with input it does not expect.
@@ -64,7 +108,8 @@ function serialize(input: unknown): { value: JsonValue } | { problem: string } {
  * page's schema, so treat them as untrusted, like the tool's description.
  *
  * `null` does not prove that the input is right. It is also the answer when there is nothing to check against: the
- * tool has no `inputSchema`, or the page's schema is broken (e.g. a `$ref` that leads nowhere).
+ * tool has no `inputSchema`, or the page's schema is broken (e.g. a `$ref` that leads nowhere). Use
+ * {@link checkInput} to tell these cases apart.
  *
  * @example
  * ```ts
@@ -74,17 +119,6 @@ function serialize(input: unknown): { value: JsonValue } | { problem: string } {
  * ```
  */
 export function validateInput(tool: ToolDescriptor, input?: JsonObject | JsonValue[]): WebMCPIssue | null {
-  const serialized = serialize(input);
-  if ('problem' in serialized) return createValidateIssue('invalid-input', serialized.problem);
-  if (!tool.inputSchema) return null;
-  let errors: OutputUnit[];
-  try {
-    // A copy: the validator adds properties to the schema, and descriptors are frozen.
-    const schema = structuredClone(tool.inputSchema);
-    errors = new Validator(schema, draftOf(schema), false).validate(serialized.value).errors;
-  } catch {
-    return null; // the page's schema is broken, which says nothing about the input
-  }
-  if (errors.length === 0) return null;
-  return createValidateIssue('invalid-input', `${VALIDATE_ISSUES['invalid-input'].message}\n${describe(errors)}`);
+  const check = checkInput(tool, input);
+  return check.status === 'invalid' ? check.issue : null;
 }
