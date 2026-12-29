@@ -1,11 +1,12 @@
 /**
- * One tool call: waits for `ready` (P22), resolves the id or name, runs `executeTool` with timeout and cancellation,
+ * One tool call: waits for `ready` (P22), resolves the id or name, runs the tool with timeout and cancellation,
  * and normalizes the outcome. Timeout and cancel abort the signal with reasons this module recognizes, so any other
  * `AbortError` is a navigation of the tool's document (P31).
  */
 import type { WebMCP } from 'webmcp-types';
 import { parseResult } from './compat';
 import { errorResult, issueResult, mapExecuteError, toCause } from './issues';
+import type { NativeApi } from './native';
 import type { ToolRegistry } from './tools';
 import type { ExecuteOptions, JsonObject, JsonValue, Support, ToolCall, ToolDescriptor, ToolResult } from './types';
 
@@ -34,7 +35,7 @@ export type InflightCall = {
 
 /** What a call needs from its instance. */
 export type ExecuteContext = {
-  readonly modelContext: WebMCP.ModelContext | undefined;
+  readonly api: NativeApi | undefined;
   readonly ready: Promise<void>;
   readonly registry: ToolRegistry;
   readonly inflight: Set<InflightCall>;
@@ -127,8 +128,8 @@ export function executeTool<T>(
     if (done) return;
     if (ctx.isDestroyed()) return cancel('The instance was destroyed.');
     const support = ctx.support();
-    const modelContext = ctx.modelContext;
-    if (!support.supported || !modelContext) {
+    const { api } = ctx;
+    if (!support.supported || !api) {
       if (!support.supported) settle(issueResult(support.issue));
       return;
     }
@@ -143,7 +144,7 @@ export function executeTool<T>(
       try {
         if (Date.now() >= deadline) return timeout();
         dispatched = true;
-        raw = await modelContext.executeTool(target.native, input, { signal: controller.signal });
+        raw = await api.run(target.native, input, controller.signal);
       } catch (error) {
         // Our own timeout and cancel settle the call before aborting the signal.
         if (done || error === cancelReason || error === timeoutReason) return;
