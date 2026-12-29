@@ -383,6 +383,28 @@ async function ask(question) {
   `spotlight` returns the marked `text` for the tool result and an `instruction` for the system prompt. It lowers the
   risk of prompt injection; it does not remove it.
 
+### Use only the text of an MCP-style result
+
+Some tools return the same answer twice, as text in `content` and as data in `structuredContent`. `truncate()` works on
+the raw JSON, so the copy uses up the limit. If you know that the text of a tool is complete, pass only the text:
+
+```js
+/** The text of an MCP-style result, or the result itself when its content is not only text. */
+function onlyText(result) {
+  const content = result.status === 'success' ? result.data?.content : undefined;
+  if (!Array.isArray(content)) return result;
+  if (!content.every((block) => block?.type === 'text' && typeof block.text === 'string')) return result;
+  const text = content.map((block) => block.text).join('\n');
+  if (!text.trim()) return result;
+  return result.data.isError === true ? `The tool reported an error.\n${text}` : text;
+}
+
+const text = truncate(onlyText(result));
+```
+
+Do not use it for every tool. In many results `content` is only a summary, and the model needs the IDs and other fields
+that are only in `structuredContent`.
+
 ## Check input before a call (`/validate`)
 
 The browser does not check input against the tool's `inputSchema`. `validateInput()` does, and tells the model what to
