@@ -1,5 +1,8 @@
 # 01 — WebMCP API (as of 2026-12-11)
 
+Chrome versions and the notes on Chrome 162 were updated on 2026-12-29. This document describes `document.modelContext`;
+the API that replaces it is in [09-tool-source-plan.md](09-tool-source-plan.md).
+
 Sources: [W3C CG spec](https://webmachinelearning.github.io/webmcp/) (Draft Community Group Report, 2026-12-10 —
 not a W3C Standard), [Chrome: WebMCP](https://developer.chrome.com/docs/ai/webmcp),
 [imperative API](https://developer.chrome.com/docs/ai/webmcp/imperative-api.md.txt),
@@ -13,7 +16,8 @@ not a W3C Standard), [Chrome: WebMCP](https://developer.chrome.com/docs/ai/webmc
   `document.modelContext` in Chrome 158 headless, which has none without it). Spike S0 confirms it for Chrome for
   Testing under Playwright.
 - Google's example extension requires **Chrome 157+**.
-- Channels on 2026-12-11 (Chrome for Testing): stable **159**, beta **160** (stable on 2027-01-05), dev and canary 161.
+- Channels on 2026-12-29 (Chrome for Testing): stable **159**, beta **161**, dev and canary **162**. Planned stable dates:
+  160 on 2027-01-05, 161 on 2027-01-19, 162 on 2027-02-02.
   Until 160 ships, most users get the pre-160 shape of the API (see the version matrix).
 - Chrome/Chromium only. Edge/Firefox/Safari: no information in the docs (unverified).
 - Permissions Policy feature `tools`, default allowlist `self`. A site can disable it: `Permissions-Policy: tools=()`.
@@ -89,7 +93,8 @@ interface ModelContext : EventTarget {
 Exact names and messages per Chrome version: spike S13.
 
 ### Cross-origin (iframes)
-Requires three opt-ins: `allow="tools"` on the iframe + `exposedTo: [callerOrigin]` on the provider + `fromOrigins: [providerOrigin]` on the consumer.
+Requires `exposedTo: [callerOrigin]` on the provider and `fromOrigins: [providerOrigin]` on the consumer. Before Chrome 162
+the iframe also needs `allow="tools"` (spike S14).
 Origins in `exposedTo` / `fromOrigins` must be potentially trustworthy (https or localhost); otherwise `SecurityError`.
 
 ### Declarative forms
@@ -111,7 +116,7 @@ Origins in `exposedTo` / `fromOrigins` must be potentially trustworthy (https or
 | 155 | `executeTool` input as an object (string deprecated); `inputSchema` is an object |
 | 156 | events on `document.modelContext` instead of `window`; `debugging` |
 | 157 | minimum version of Google's example |
-| 159 | `outputSchema` — current stable (2026-12-11) |
+| 159 | `outputSchema` — current stable (2026-12-29) |
 | 160 | `waitForToolsUntil`; `RegisteredTool` → `Tool`; `Tool.window` → `Tool.source`; `null` instead of `undefined` for `inputSchema` / `outputSchema` / `annotations`; `JSON.stringify(tool)` = `{}`, `structuredClone(tool)` throws. Stable on 2027-01-05 |
 | 162 | annotations of `document.modelContext` tools dropped; the new API behind `WebMCPv2`: `window.toolManager`, `ToolSource`, `Tool.execute()`, `ToolExecutionError` ([09-tool-source-plan.md](09-tool-source-plan.md)) |
 

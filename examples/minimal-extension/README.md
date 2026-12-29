@@ -6,7 +6,8 @@ wrong when it cannot reach them. Plain JavaScript and HTML: no framework, no bun
 - `extension/content.js`: content script. Creates one `createWebMCP()` instance per page and serves it over a
   `chrome.runtime.Port` with `exposeWebMCP()`.
 - `extension/sidepanel.js`: side panel. Connects to the tab with `createRemoteWebMCP()`, lists the tools, runs them
-  (asking first when a tool has `consequentialHint`), and calls `diagnoseTab()` from `webmcp-consumer/extension`.
+  (asking first when a tool has `consequentialHint` or `annotationsUnknown`), and calls `diagnoseTab()` from
+  `webmcp-consumer/extension`.
 - `extension/sw.js`: service worker. Only opens the side panel when you click the toolbar icon.
 - `demo/`: a page that registers three tools (a to-do list), served on `http://localhost:8080`. It uses
   `window.toolManager` (Chrome 162+) when there is one, else `document.modelContext`.
@@ -46,7 +47,8 @@ You need Node.js 22.18+ or 24.11+, [pnpm](https://pnpm.io/installation) and Chro
 
 - Run `add_todo` with `{ "text": "Buy milk" }`: the item appears on the page and the result in the panel.
 - Run `add_todo` with `{}`: the page's tool throws, the panel shows `tool-failed` with a hint.
-- Run `clear_todos`: it has `consequentialHint`, so the panel asks first.
+- Run `clear_todos`: it has `consequentialHint`, so the panel asks first. Chrome 162 and newer drop the annotations of tools
+  registered with `document.modelContext`; the panel then asks before every tool of such a page.
 - Reload the page: the new content script tells the panel, which reconnects. The same happens when you leave the page
   and come back with the back button.
 - Open a page the extension does not cover, for example <https://example.com>. The panel reports `no-receiver`;
