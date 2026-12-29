@@ -47,7 +47,8 @@ Checked 2026-12-11 (read `index.d.ts` from the tarball; 0.2.1 is still the lates
    None of our types is called `WebMCP`: the instance type is `WebMCPConsumer`, so it never shadows the official namespace.
 4. `ToolDescriptor.annotations` keeps the official names (`readOnlyHint`, `untrustedContentHint`, `consequentialHint`,
    `debugging`) and is checked with `satisfies Record<keyof WebMCP.ToolAnnotations, boolean>`, so a new upstream flag
-   fails compilation.
+   fails compilation. Chrome 162 replaces them with `effectHint`, `outputTrustHint` and `audienceHint` for tools of
+   `window.toolManager`; the compat layer maps these to the names above, because `webmcp-types` 0.2.1 lacks them.
 5. `/extension`: `@types/chrome` is a **devDependency** only. Public signatures take `tabId: number` and `err: unknown`,
    so clients do not need `@types/chrome`.
 

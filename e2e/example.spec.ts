@@ -1,8 +1,8 @@
 // The example extension (`examples/minimal-extension`) end to end: its demo page, content script and side panel.
 // The panel page is opened as a normal tab, pinned to the demo tab with `?tabId=`.
 
-import type { Page, Worker } from '@playwright/test';
-import { expect, ORIGIN, OTHER_ORIGIN, test } from './fixtures.ts';
+import type { Locator, Page, Worker } from '@playwright/test';
+import { type CftOptions, expect, isChrome162, ORIGIN, OTHER_ORIGIN, test } from './fixtures.ts';
 import { prepareExampleExtension } from './library.ts';
 
 /** The id of the tab showing `url`. */
@@ -14,12 +14,18 @@ function tabId(serviceWorker: Worker, url: string): Promise<number> {
   }, url);
 }
 
+/** Runs a tool that is not consequential. Chrome 162+ hides that from the panel, so it asks first. */
+async function runHarmless(tool: Locator, cft: CftOptions['cft']): Promise<void> {
+  if (isChrome162(cft)) tool.page().once('dialog', (dialog) => dialog.accept());
+  await tool.getByRole('button', { name: 'Run' }).click();
+}
+
 /** Opens the side panel page as a tab pinned to `tab`. */
 async function openPanel(page: Page, extensionId: string, tab: number): Promise<void> {
   await page.goto(`chrome-extension://${extensionId}/sidepanel.html?tabId=${tab}`);
 }
 
-test('lists, runs and diagnoses the demo page tools', async ({ launchWithExtension }) => {
+test('lists, runs and diagnoses the demo page tools', async ({ launchWithExtension, cft }) => {
   const { context, serviceWorker, extensionId } = await launchWithExtension({ path: await prepareExampleExtension() });
   // The toolbar icon opens the side panel.
   await expect
@@ -37,19 +43,20 @@ test('lists, runs and diagnoses the demo page tools', async ({ launchWithExtensi
   await expect(panel.locator('#status')).toHaveText('3 tools on this page.');
   const tools = panel.locator('li.tool');
   await expect(tools.locator('strong')).toHaveText(['Add a to-do', 'Clear all to-dos', 'List to-dos']);
-  await expect(tools.filter({ hasText: 'List to-dos' }).locator('.badge')).toHaveText(['readOnlyHint']);
-  await expect(tools.filter({ hasText: 'Clear all to-dos' }).locator('.badge')).toHaveText(['consequentialHint']);
+  const badges = (hint: string) => (isChrome162(cft) ? [] : [hint]);
+  await expect(tools.filter({ hasText: 'List to-dos' }).locator('.badge')).toHaveText(badges('readOnlyHint'));
+  await expect(tools.filter({ hasText: 'Clear all to-dos' }).locator('.badge')).toHaveText(badges('consequentialHint'));
 
   // Run a tool with input: the page changes and the panel shows the result.
   const add = tools.filter({ hasText: 'Add a to-do' });
   await add.getByLabel('Input for add_todo').fill('{ "text": "Buy milk" }');
-  await add.getByRole('button', { name: 'Run' }).click();
+  await runHarmless(add, cft);
   await expect(add.locator('pre')).toHaveText(JSON.stringify({ added: 'Buy milk', count: 2 }, null, 2));
   await expect(demo.locator('#todos li')).toHaveText(['Try the side panel', 'Buy milk']);
 
   // A tool that throws comes back as an actionable issue.
   await add.getByLabel('Input for add_todo').fill('{}');
-  await add.getByRole('button', { name: 'Run' }).click();
+  await runHarmless(add, cft);
   await expect(add.locator('pre')).toContainText('tool-failed');
 
   // Invalid JSON never reaches the page.
@@ -76,7 +83,7 @@ test('lists, runs and diagnoses the demo page tools', async ({ launchWithExtensi
   await expect(panel.locator('li.tool[data-stale]')).toHaveCount(0);
   await expect(panel.locator('#status')).toHaveText('3 tools on this page.');
   const list = tools.filter({ hasText: 'List to-dos' });
-  await list.getByRole('button', { name: 'Run' }).click();
+  await runHarmless(list, cft);
   await expect(list.locator('pre')).toHaveText(JSON.stringify({ todos: ['Try the side panel'] }, null, 2));
 });
 
@@ -103,7 +110,7 @@ test('a page outside the host permissions: no receiver, and the diagnosis says w
   await expect(panel.locator('#diagnosis li').first()).toContainText('"host_permissions"');
 });
 
-test('a page restored from the back/forward cache reconnects the panel', async ({ launchWithExtension }) => {
+test('a page restored from the back/forward cache reconnects the panel', async ({ launchWithExtension, cft }) => {
   const { context, serviceWorker, extensionId } = await launchWithExtension({
     path: await prepareExampleExtension(),
     bfcache: true,
@@ -119,7 +126,7 @@ test('a page restored from the back/forward cache reconnects the panel', async (
   await expect(tools).toHaveCount(3);
   const add = tools.filter({ hasText: 'Add a to-do' });
   await add.getByLabel('Input for add_todo').fill('{ "text": "Kept" }');
-  await add.getByRole('button', { name: 'Run' }).click();
+  await runHarmless(add, cft);
   await expect(add.locator('pre')).toContainText('"count": 2');
 
   // Away to a page without the content script: the old page's tools must not stay in the panel.
@@ -132,12 +139,15 @@ test('a page restored from the back/forward cache reconnects the panel', async (
   await expect(panel.locator('#url')).toHaveText(url);
   await expect(panel.locator('#status')).toHaveText('3 tools on this page.');
   const list = tools.filter({ hasText: 'List to-dos' });
-  await list.getByRole('button', { name: 'Run' }).click();
+  await runHarmless(list, cft);
   // "Kept" is still there: the page came from the cache, it was not loaded again.
   await expect(list.locator('pre')).toContainText('Kept');
 });
 
-test('a change of the tool list keeps the results and inputs of the other tools', async ({ launchWithExtension }) => {
+test('a change of the tool list keeps the results and inputs of the other tools', async ({
+  launchWithExtension,
+  cft,
+}) => {
   const { context, serviceWorker, extensionId } = await launchWithExtension({ path: await prepareExampleExtension() });
   const demo = await context.newPage();
   const url = `${ORIGIN}/example/`;
@@ -149,7 +159,7 @@ test('a change of the tool list keeps the results and inputs of the other tools'
   await expect(tools).toHaveCount(3);
 
   const list = tools.filter({ hasText: 'List to-dos' });
-  await list.getByRole('button', { name: 'Run' }).click();
+  await runHarmless(list, cft);
   await expect(list.locator('pre')).toContainText('Try the side panel');
   const input = panel.getByLabel('Input for add_todo');
   await input.fill('{ "text": "half-typed');

@@ -205,6 +205,8 @@ const NAME_TO_CODE: Record<string, CoreIssueCode> = {
   // A form tool refused a value, before filling or submitting the form (Chrome 157: UnknownError, P33).
   DataError: 'invalid-input',
   OperationError: 'tool-failed',
+  // Chrome 162+ with the new WebMCP API turned on.
+  ToolExecutionError: 'tool-failed',
   // Chrome 157 reports a throwing tool, an unregistered tool and a navigation as UnknownError (P33).
   UnknownError: 'tool-failed',
   NotFoundError: 'not-found',

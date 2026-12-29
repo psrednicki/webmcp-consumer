@@ -2,22 +2,12 @@
  * Synchronous support detection (docs/06, core catalog, in order). Feature detection comes first: the user agent
  * only rules out a version known to be too old, and picks the hint when the API is missing.
  */
-import { getModelContext } from './compat';
+import { brandMajor, getModelContext } from './compat';
 import { createIssue } from './issues';
 import type { Support } from './types';
 
 /** Minimum supported Chrome major version. */
 const MIN_CHROME = 157;
-
-type UserAgentData = { brands?: { brand: string; version: string }[] };
-
-/** Major version of a brand from `navigator.userAgentData`, if the browser reports it. */
-function brandMajor(name: string): number | undefined {
-  const data = (globalThis.navigator as { userAgentData?: UserAgentData } | undefined)?.userAgentData;
-  const brand = data?.brands?.find((b) => b.brand === name);
-  const major = brand ? Number.parseInt(brand.version, 10) : Number.NaN;
-  return Number.isFinite(major) ? major : undefined;
-}
 
 /** Runs the synchronous checks. `permissions-policy` and `invalid-option` come later, from `getTools()`. */
 export function detectSupport(): Support {

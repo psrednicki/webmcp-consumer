@@ -53,6 +53,7 @@ describe('serializable public data', () => {
   test('ToolDescriptor keeps the spec annotation names', () => {
     expectTypeOf<keyof ToolDescriptor['annotations']>().toEqualTypeOf<keyof WebMCP.ToolAnnotations>();
     expectTypeOf<ToolDescriptor['inputSchema']>().toEqualTypeOf<JsonObject | undefined>();
+    expectTypeOf<ToolDescriptor['annotationsUnknown']>().toEqualTypeOf<true | undefined>();
   });
 
   test('WebMCPIssue.cause is plain JSON', () => {

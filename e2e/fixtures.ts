@@ -15,6 +15,14 @@ export type CftOptions = {
   cft: { channel: string; buildId: string; executablePath: string };
 };
 
+/**
+ * Whether this Chrome has the WebMCP changes of 162: no annotations and no `tools` policy on `document.modelContext`,
+ * and results that always go through JSON (docs/05, S14).
+ */
+export function isChrome162(cft: CftOptions['cft']): boolean {
+  return Number.parseInt(cft.buildId, 10) >= 162;
+}
+
 const PORT: number = Number(process.env.E2E_PORT ?? 4317);
 /** Primary origin of the e2e pages. */
 export const ORIGIN = `http://localhost:${PORT}`;

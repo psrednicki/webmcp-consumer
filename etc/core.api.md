@@ -103,6 +103,7 @@ export type ToolDescriptor = {
         consequentialHint: boolean;
         debugging: boolean;
     };
+    annotationsUnknown?: true;
     origin: string;
     local: boolean;
 };

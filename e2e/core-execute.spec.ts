@@ -1,5 +1,5 @@
 // Core: execution results, errors, timeout, cancellation and navigation, with the IIFE injected into the e2e pages.
-import { expect, ORIGIN, pageReady, test } from './fixtures.ts';
+import { expect, isChrome162, ORIGIN, pageReady, test } from './fixtures.ts';
 import { injectLibrary } from './library.ts';
 
 test.beforeEach(async ({ page }) => {
@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('returns parsed data and the raw string', async ({ page }) => {
+test('returns parsed data and the raw string', async ({ page, cft }) => {
   const out = await page.evaluate(async () => {
     const run = (name: string, input?: object) => window.webmcp.execute(name, input as never).result;
     return {
@@ -29,8 +29,10 @@ test('returns parsed data and the raw string', async ({ page }) => {
   expect(out.array).toMatchObject({ status: 'success', data: { echo: [1, 'two'] } });
   expect(out.plain).toEqual({ status: 'success', data: 'plain string', raw: 'plain string' });
   expect(out.jsonString).toEqual({ status: 'success', data: { a: 1 }, raw: '{"a":1}' });
-  expect(out.undef).toEqual({ status: 'success', data: 'undefined', raw: 'undefined' });
-  expect(out.nan).toEqual({ status: 'success', data: 'NaN', raw: 'NaN' });
+  // Values without a JSON form: their string before 162, `null` since.
+  const none = { status: 'success', data: null, raw: 'null' };
+  expect(out.undef).toEqual(isChrome162(cft) ? none : { status: 'success', data: 'undefined', raw: 'undefined' });
+  expect(out.nan).toEqual(isChrome162(cft) ? none : { status: 'success', data: 'NaN', raw: 'NaN' });
   expect(out.bare).toEqual({ status: 'success', data: 'ok', raw: 'ok' });
 });
 

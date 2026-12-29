@@ -73,6 +73,7 @@
 | P42 | `getNativeTool()` returns our own **`NativeTool`**, and `webmcp-types` moves to devDependencies: it declares `document.modelContext` globally, so any import of the library changed the client's types (#29). The subpaths need no DOM types |
 | P44 | A tool that reports its own failure in the result (`isError`, `{ error }`) stays **`success`**, documented without a helper (#27): WebMCP defines no such field, and the shapes differ |
 | P45 | `truncate()` **keeps the information from `isError: true`** when it cuts a result (#37): the text starts with `The tool reported an error.` This narrows P44 to `status` and exports: there is still no helper, and `{ error }` is not recognized |
+| P47 | A tool without annotations on **Chrome 162+** gets **`annotationsUnknown: true`** (2026-12-29), and `needsConfirmation` then always asks, whatever `allow` says: Chrome drops the page's annotations there (S14), so a consequential tool looks harmless. Tools that never had annotations get it too; the two cases look the same |
 
 ## Technical decisions (recommendations)
 
@@ -140,6 +141,7 @@ writes the raw observations to `.cache/spike-results/<project>/`. "All" means th
 | S11 | 157: `Tool` is a **plain `Object`** with own enumerable keys (`description, name, origin, title, window`, plus `inputSchema` etc. only when given); absent fields are missing (`undefined`); `JSON.stringify(tool)` throws (circular `window`) and `{ ...tool }` copies the fields. 159: a `Tool` interface object with getters on the prototype, absent fields `null`, `window`; `JSON.stringify` → `{}`. 160: as 159 but `source` instead of `window`. All: `title` is `''` when absent; `inputSchema` is a parsed object; when `annotations` are given, all four booleans are filled in (defaults `false`); `structuredClone(tool)` throws. | Compat layer as planned (`source ?? window`, `== null`, empty `title` omitted). Serializing must read fields explicitly (157 would leak `window` through a spread). docs/01 "null since 160" is wrong for 159 (already `null`; only 157–158 use `undefined`). |
 | S12 | ✅ A caller in the navigating document never settles: `page.evaluate` fails with "Execution context was destroyed" (all). A content-script caller gets `pagehide` while its call is in flight (`inflight: 1`), and a `Port.postMessage` sent from the `pagehide` handler reaches the service worker before the Port's `onDisconnect` (~10 ms after the call started). | `pagehide` → settle in-flight calls as `navigated` and deliver them over `/rpc` before `channel-closed`: confirmed. |
 | S13 | See the table below. | Mapping in docs/06 confirmed with changes: 157 uses `UnknownError` where 159+ use `OperationError` / `NotFoundError`; arrays are accepted as input. |
+| S14 | ⚠️ **Chrome 162** (162.0.8246.0, 2026-12-29), see below. | Compat for annotations and `ToolExecutionError`; P47 |
 
 **S13 rejections** (159 / 160; 157 differs where noted):
 
@@ -198,6 +200,30 @@ origin (P24). Until then S1c is skipped as pending.
 
 Purely extension-side questions (activeTab with the side panel, `registerContentScripts` with optional permissions,
 service-worker suspension) are **not our spikes** — they go into the integration guide (docs/02).
+
+### S14 — Chrome 162 and the new WebMCP API (2026-12-29)
+
+Chrome 162 gets a new API, `window.toolManager`, `ToolSource` and `tool.execute()`, behind the feature `WebMCPv2`. According to
+[Chromium](https://github.com/chromium/chromium/commit/ca2a7079c) it will replace `document.modelContext`, which stays
+experimental or in the origin trial. Seen in Chrome for Testing 162.0.8246.0; 160 behaves as before, 161 was not tested.
+
+With only the old API on (`--enable-features=WebMCP`):
+- `registerTool()` ignores `annotations`, and `tool.annotations` is `null`
+  ([commit](https://github.com/chromium/chromium/commit/434ba6240)). Hence P47.
+- The `tools` permissions policy is gone ([commit](https://github.com/chromium/chromium/commit/1212e880b)). `tools=()` blocks
+  nothing, a cross-origin frame needs no `allow="tools"`, and there is no `NotAllowedError`. Its successor,
+  `tool-composition`, does not block `document.modelContext`. `exposedTo` and `fromOrigins` still count.
+- `undefined` and `NaN` returned by a tool arrive as `"null"`
+  ([commit](https://github.com/chromium/chromium/commit/b20b2584c)). Returned strings still arrive verbatim.
+
+With both on (`--enable-features=WebMCP,WebMCPv2`):
+- `getTools()` also lists the tools of `toolManager`. Their annotations are strings: `effectHint` (`none`, `modifies`,
+  `consequential`), `outputTrustHint` (`trusted`, `untrusted`) and `audienceHint` (`user`, `developer`), each also `unknown`.
+- A tool that throws rejects with `ToolExecutionError`.
+- A tool without `naturalLanguageProperties` is listed with an empty description, and `executeTool()` rejects it with
+  `InvalidStateError`.
+
+With only the new one on, there is no `document.modelContext` and the library reports `browser-unsupported`. Support for it is open.
 
 ## Roadmap
 

@@ -142,8 +142,8 @@ export type ToolDefinitions<F extends ToolDefinitionFormat = ToolDefinitionForma
  */
 export type ConfirmationPolicy = {
   /**
-   * Returns `true` for a tool the user has already allowed. Not asked about tools with `consequentialHint`: those
-   * always need a confirmation.
+   * Returns `true` for a tool the user has already allowed. Not asked about tools with `consequentialHint` or
+   * `annotationsUnknown`: those always need a confirmation.
    */
   allow?: ((tool: ToolDescriptor) => boolean) | undefined;
 };
