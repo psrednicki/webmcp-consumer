@@ -1,6 +1,6 @@
 # 09 — Plan: the new WebMCP API (`ToolSource`)
 
-Status: **plan, 2026-12-29**. Nothing in `src/` has changed. The decisions at the end are the owner's.
+Status: **plan, approved by the owner on 2026-12-29**. Nothing in `src/` has changed yet.
 
 Chrome is replacing `document.modelContext` with `window.toolManager` (pages register), `ToolSource` (consumers list),
 `Tool.execute()` and `ToolExecutionError`. This document records what the new API does today (spike S15) and how the
@@ -150,9 +150,11 @@ about 0.7 kB each.
 **Risks.** The API can still change before the 162 branch, and the ship date can slip: with the old API first, neither
 affects today's users. If Chrome renames something, detection fails safely to "unsupported".
 
-## Decisions for the owner
+## Owner decisions (2026-12-29)
 
-| # | Question | Recommendation | Alternatives |
+The owner took the recommendation in every row. They get P numbers when they move to docs 05 (step 6).
+
+| # | Question | Decision | Not chosen |
 |---|---|---|---|
 | D-A | Allow the new native API next to `document.modelContext`? This changes **P1** | **Yes**, both native APIs; still no polyfill and no bridge | Stay with `document.modelContext`; the library stops working when Chrome drops it |
 | D-B | Which API when a page has both? | **The old one first**, `ToolSource` when it is missing | The new one first: one behaviour on 162+, but no activity, shadow-root frames or navigated forms |
