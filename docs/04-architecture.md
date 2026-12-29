@@ -267,6 +267,8 @@ otherwise `true` unless `allow(tool)` returns `true`.
 `{ text, instruction }` (P38). Both take a `ToolResult` or a string. The text is `raw` for a success and a short English
 sentence for `navigated` and `error`.
 - A cut text ends with `[truncated: N characters in total]`, which counts towards `maxChars`.
+- A cut text of a success with `data.isError === true` starts with `The tool reported an error.`, which also counts
+  (P45). A cut would otherwise remove the flag, usually the last field. Short texts still have it and stay as they are.
 - `marker` puts the text between markers with a random id per call; `base64` encodes it as UTF-8 Base64.
 - `instruction` is constant per mode, so it can sit in the system prompt without breaking a prompt cache. It is
   separate from `text` because models are taught to distrust instructions inside tool results
