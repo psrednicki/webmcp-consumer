@@ -28,6 +28,8 @@ permissions, messaging, UI and the model loop stay yours.
 - Chrome 157 or newer, with WebMCP turned on: `chrome://flags/#enable-webmcp-testing` (command line:
   `--enable-features=WebMCP`), or a page with an origin-trial token: your users then need no flag. Read
   [when your content script may run](#when-your-content-script-may-run) first.
+- Chrome 162 and newer also have [a new WebMCP API](#the-new-api-of-chrome-162), which Google plans to turn on for
+  everyone. The library uses it when `document.modelContext` is missing.
 - A secure context: `https://` or `localhost`.
 - TypeScript 5.0 or newer if you use the types. They do not type `document.modelContext`: install `webmcp-types` for
   that. The package is ESM only, plus an IIFE build for `executeScript`.
@@ -181,12 +183,26 @@ Content scripts, static or registered, do not run in tabs that were already open
 - **Every frame, `scope: 'local'`:** with `"all_frames": true`, each frame lists only its own tools. Use this when you
   address frames yourself (for example by `frameId`).
 
-Cross-origin frames stay hidden unless the frame allows it (`allow="tools"`), the page lists your origin in
-`exposedTo`, and you pass `fromOrigins`:
+Cross-origin frames stay hidden unless the page lists your origin in `exposedTo` (`exposedToOrigins` in the new API)
+and you pass `fromOrigins`. Before Chrome 162 the iframe also needs `allow="tools"`:
 
 ```js
 const webmcp = createWebMCP({ fromOrigins: ['https://widget.example'] });
 ```
+
+### The new API of Chrome 162
+
+Pages register tools with `window.toolManager`, and the library lists them with `ToolSource`. Your code stays the same.
+When a page has both APIs, the library uses `document.modelContext`, which lists the tools of both. With the new API
+alone, Chrome limits what the library can do:
+
+- Form tools are not listed.
+- Tools in iframes inside a shadow root are not listed. Inject the library into those frames.
+- `onActivity` never fires. It is deprecated.
+- `getNativeTool(id)` returns a tool you run with `tool.execute(input)`.
+- The `cause.message` of a `tool-failed` error is text written by the page. Treat it as untrusted.
+
+Tools that a page registers without `naturalLanguageProperties` are meant for its own code, so they are not listed.
 
 ### From a side panel, popup or service worker (`/rpc`)
 
@@ -516,11 +532,11 @@ gives each one its own name.
 run; the page's tools are gone with the old document, so refresh the list (a new content script runs on the new
 page). Over `/rpc`, the port closes too.
 
-**Why are cross-origin iframe tools missing?** The frame needs `allow="tools"`, the page must list your origin in
-`exposedTo`, and you must pass `fromOrigins`. Without all three, Chrome hides them silently; the library reports
-`cross-origin-hidden`.
+**Why are cross-origin iframe tools missing?** The page must list your origin in `exposedTo`
+(`exposedToOrigins` in the new API), and you must pass `fromOrigins`. Before Chrome 162 the frame also needs
+`allow="tools"`. Otherwise Chrome hides them silently; the library reports `cross-origin-hidden`.
 
-**Does it support MCP-B or other polyfills?** No. It uses only the native `document.modelContext` API.
+**Does it support MCP-B or other polyfills?** No. It uses only Chrome's native APIs, `document.modelContext` and `ToolSource`.
 
 ## Documentation
 

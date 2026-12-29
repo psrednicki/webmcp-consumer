@@ -30,6 +30,7 @@ Checked 2026-12-11 (read `index.d.ts` from the tarball; 0.2.1 is still the lates
 | `Tool.source` | `WindowProxy \| null` | `window` field before Chrome 160 | `tool.source ?? tool.window ?? null` |
 | `inputSchema` / `outputSchema` / `annotations` | `… \| null` | `undefined` before Chrome 160 (stable is 159 until 2027-01-05) | `== null` checks in the compat layer |
 | `Tool` identity | — | `getTools()` creates new objects on every call | ids from instance + frame + name + definition version ([04-architecture.md](04-architecture.md)) |
+| `ToolSource`, `Tool.execute()` | missing in 0.2.1 | Chrome 162+ | own internal types in `src/core/tool-source.ts`; `NativeTool` has an optional `execute` |
 | `navigator.modelContext` (old API) | missing | needed to detect `legacy-api` | narrow local type, diagnostics only |
 | `executeTool` with JSON-string input | missing | deprecated since Chrome 155 | not supported (min. Chrome 157) |
 | Schema-based type inference (`InferJsonSchema`) | exists but **not exported** | — | do not rely on it; own generics for `execute` |
@@ -42,8 +43,8 @@ Checked 2026-12-11 (read `index.d.ts` from the tarball; 0.2.1 is still the lates
 2. Import explicitly: `import type { WebMCP } from 'webmcp-types'`; never rely on the client's `compilerOptions.types`.
 3. **The public API does not expose `WebMCP.*` types directly.** Clients get our serializable types
    (`ToolDescriptor`, `ToolResult`, `WebMCPIssue`). Official types are used internally only. The explicit escape hatch is
-   `webmcp.getNativeTool(id): NativeTool | undefined`, our copy of the shape of `WebMCP.Tool`. A type test keeps the two
-   assignable to each other. Upstream changes therefore rarely become breaking changes for us.
+   `webmcp.getNativeTool(id): NativeTool | undefined`, our copy of the shape of `WebMCP.Tool`. It also has the new API's
+   `execute`. A type test keeps the two assignable to each other. Upstream changes therefore rarely become breaking changes for us.
    None of our types is called `WebMCP`: the instance type is `WebMCPConsumer`, so it never shadows the official namespace.
 4. `ToolDescriptor.annotations` keeps the official names (`readOnlyHint`, `untrustedContentHint`, `consequentialHint`,
    `debugging`) and is checked with `satisfies Record<keyof WebMCP.ToolAnnotations, boolean>`, so a new upstream flag

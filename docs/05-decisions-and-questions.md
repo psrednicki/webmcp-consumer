@@ -4,7 +4,7 @@
 
 | # | Decision |
 |---|---|
-| P1 | v1 supports **native** `document.modelContext` **only**; MCP-B polyfill (MAIN world) maybe later |
+| P1 | v1 supports **native** `document.modelContext` **only**; MCP-B polyfill (MAIN world) maybe later. Changed by P48 |
 | P2 | **No agent / LLM loop** in the package |
 | P3 | License **MIT** |
 | P4 | **No UI and no framework** — no React hooks, components or bundler plugins |
@@ -75,6 +75,19 @@
 | P45 | `truncate()` **keeps the information from `isError: true`** when it cuts a result (#37): the text starts with `The tool reported an error.` This narrows P44 to `status` and exports: there is still no helper, and `{ error }` is not recognized |
 | P47 | A tool without annotations on **Chrome 162+** gets **`annotationsUnknown: true`** (2026-12-29), and `needsConfirmation` then always asks, whatever `allow` says: Chrome drops the page's annotations there (S14), so a consequential tool looks harmless. Tools that never had annotations get it too; the two cases look the same |
 
+## Owner decisions — the new WebMCP API (2026-12-29)
+
+Reasons and rejected options: [09-tool-source-plan.md](09-tool-source-plan.md).
+
+| # | Decision |
+|---|---|
+| P48 | **Both native APIs** are supported: `document.modelContext` and `ToolSource` (changes P1). Still no polyfill and no bridge |
+| P49 | When a page has both, **`document.modelContext` wins**. `ToolSource` is used when it is missing |
+| P50 | `data` and `raw` are **the same with both APIs**: `raw` is text, `data` is `raw` parsed if possible |
+| P51 | Tools **without `naturalLanguageProperties` are hidden**: they are meant for page code, and their results may not be JSON |
+| P52 | `onActivity` **stays, deprecated**: it never fires with the new API alone |
+| P53 | Tools in **iframes inside shadow roots** are not listed with the new API alone. This is documented, not worked around |
+
 ## Technical decisions (recommendations)
 
 | # | Decision | Rationale |
@@ -142,6 +155,7 @@ writes the raw observations to `.cache/spike-results/<project>/`. "All" means th
 | S12 | ✅ A caller in the navigating document never settles: `page.evaluate` fails with "Execution context was destroyed" (all). A content-script caller gets `pagehide` while its call is in flight (`inflight: 1`), and a `Port.postMessage` sent from the `pagehide` handler reaches the service worker before the Port's `onDisconnect` (~10 ms after the call started). | `pagehide` → settle in-flight calls as `navigated` and deliver them over `/rpc` before `channel-closed`: confirmed. |
 | S13 | See the table below. | Mapping in docs/06 confirmed with changes: 157 uses `UnknownError` where 159+ use `OperationError` / `NotFoundError`; arrays are accepted as input. |
 | S14 | ⚠️ **Chrome 162** (162.0.8246.0, 2026-12-29), see below. | Compat for annotations and `ToolExecutionError`; P47 |
+| S15 | ✅ **`ToolSource` and `Tool.execute()`** (162.0.8246.0, 2026-12-29). Full results in [09-tool-source-plan.md](09-tool-source-plan.md#spike-s15). | The adapter in `src/core/tool-source.ts`; P48–P53 |
 
 **S13 rejections** (159 / 160; 157 differs where noted):
 
@@ -221,9 +235,9 @@ With both on (`--enable-features=WebMCP,WebMCPv2`):
   `consequential`), `outputTrustHint` (`trusted`, `untrusted`) and `audienceHint` (`user`, `developer`), each also `unknown`.
 - A tool that throws rejects with `ToolExecutionError`.
 - A tool without `naturalLanguageProperties` is listed with an empty description, and `executeTool()` rejects it with
-  `InvalidStateError`.
+  `InvalidStateError`. The library hides it (P51).
 
-With only the new one on, there is no `document.modelContext` and the library reports `browser-unsupported`. Support for it is open.
+With only the new one on, there is no `document.modelContext` and the library uses `ToolSource` (S15, P48).
 
 ## Roadmap
 
